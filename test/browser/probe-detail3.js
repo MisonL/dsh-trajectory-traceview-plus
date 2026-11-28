@@ -280,6 +280,5 @@
 		await tick(250);
 	}
 
-	window.__probeDetail3 = { failures: failures.slice(), info: info };
 	return JSON.stringify({ failures, info });
 })()

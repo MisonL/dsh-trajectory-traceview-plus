@@ -126,7 +126,7 @@ dsh-trajectory-traceview-plus/   # 仓库根（目录名 = npm 包名）
 ├── docs/                 # DESIGN.md（每处改动的原因）/ PROVENANCE.md（自动生成）
 ├── test/
 │   ├── smoke.test.cjs    # 纯 helpers 单测（node 直接跑）
-│   └── browser/          # fixture.js（宿主桩）/ probe.js + probe-detail.js（交互 / 状态）
+│   └── browser/          # fixture.js（宿主桩）/ probe*.js 共 4 段 + probe-en.js（英文界面）
 │                        #   probe-en.js（英文界面）
 │                        #   harness.html 由 browser-harness.mjs 生成，不入库
 └── lib/
