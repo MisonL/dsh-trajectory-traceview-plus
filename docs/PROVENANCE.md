@@ -39,6 +39,7 @@
 - `scripts/guard-check.mjs`
 - `scripts/harness-stamp.mjs`
 - `scripts/path-leak-check.mjs`
+- `scripts/probe-receipt-check.mjs`
 - `scripts/provenance.mjs`
 - `scripts/readme-numbers.mjs`
 - `scripts/release-status.mjs`
@@ -55,6 +56,7 @@
 - `test/browser/probe-detail2.js`
 - `test/browser/probe-detail3.js`
 - `test/browser/probe-en.js`
+- `test/browser/probe-receipt.json`
 - `test/browser/probe.js`
 
 ## 二、`lib/client.js` 函数级

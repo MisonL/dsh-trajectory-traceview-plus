@@ -258,8 +258,8 @@ node scripts/provenance.mjs
 Editing `src/` without rebuilding makes `--check` fail and the smoke suite report `BUILD1`. `lib/index.js` (host half) is a no-op stub; `lib/client.js` is a classic script (`window.__ModuleLoader__.load`) served directly by the client module system.
 
 ```powershell
-npm run check              # 10 steps: build --check / provenance --check / version-check / doc-ref-check
-                           #           doc-heading-check / smoke / readme-numbers / shortcut-check / harness-stamp / path-leak-check
+npm run check              # 11 steps: build --check / provenance --check / version-check / doc-ref-check
+                           #           doc-heading-check / smoke / readme-numbers / shortcut-check / harness-stamp / path-leak-check / probe-receipt-check
 npm test                   # smoke only
 ```
 
@@ -328,7 +328,8 @@ Substantive changes versus upstream: stable anchors and deep-link parsing, orpha
 ```bash
 # 1-3 edit files: package.json version, CHANGELOG.md entry
 node scripts/provenance.mjs              # 4. refresh the provenance list (rerun after any add/rename)
-npm run check                            # 5. the 7 local gates; all green before going further
+node scripts/browser-check.mjs           # 4.5 run the real browser probe (needs Chrome); writes a receipt
+npm run check                            # 5. the 11 local gates; all green before going further
 git add -A; git commit -m "..."          # 6.
 git push origin main                     # 7.
 git tag -a v0.11.7 -m "..."              # 8.
@@ -338,6 +339,15 @@ gh release create v0.11.7 --notes-file … # 11. the badge reads the Release, no
 
 node scripts/release-status.mjs          # 12. do all four agree? (tag / Release / npm metadata / tarball)
 ```
+
+**Touch `src/` and you must rerun step 4.5**, or the receipt gate goes red:
+`probe-receipt-check` compares the source digest inside `test/browser/probe-receipt.json`
+against the current `src/` and fails with `STALE — src/ changed after the probe last
+passed`. The reason is concrete: the browser probe cannot run in CI (it needs a real
+Chrome), so "the probe passed" is one step away from being a claim about code that no
+longer exists. It proves the probe passed **once, against this exact src/**; it does not
+prove the probe would pass now, and it does not prove anyone read the result. It fills a
+missing signal; it is not a substitute for a test.
 
 **Step 10 is the easiest to miss and it fails silently.** After `git push` and `git tag` the repo looks "released" — but the registry still serves the old version, so `npm i <name>@latest` hands people the old package. That happened here once: tag and Release both present, npm still on the previous release (§13.47).
 
@@ -349,6 +359,6 @@ Three things guard the release, and all live in CI (`.github/workflows/check.yml
 - version / tag disagreement — `node scripts/version-check.mjs` fails (`F1`)
 - a missing `CHANGELOG.md` entry for the version (`F2`), or a version that goes backwards relative to an existing tag (`F3`)
 
-CI runs those 9 gates plus an install step (`npm ci --include=dev`): `build-client --check`, `node --check lib/client.js`, `provenance --check`, `version-check`, `doc-ref-check`, `doc-heading-check`, smoke, readme-numbers, shortcut-check, harness-stamp. `npm run check` runs 10 of them locally (build, provenance, version-check, doc-ref-check, doc-heading-check, smoke, readme-numbers, shortcut-check, harness-stamp, path-leak-check) — everything but `node --check lib/client.js`; run `browser-check` too before releasing — see §11.
+CI runs those 10 gates plus an install step (`npm ci --include=dev`): `build-client --check`, `node --check lib/client.js`, `provenance --check`, `version-check`, `doc-ref-check`, `doc-heading-check`, smoke, readme-numbers, shortcut-check, harness-stamp, probe-receipt-check. `npm run check` runs 11 of them locally (build, provenance, version-check, doc-ref-check, doc-heading-check, smoke, readme-numbers, shortcut-check, harness-stamp, path-leak-check, probe-receipt-check) — everything but `node --check lib/client.js`; run `browser-check` too before releasing — see §11.
 
 **Those numbers have a gate of their own**: `readme-numbers` derives the true values from `check.yml`, `package.json` and `test/browser/probe.js`, then checks both READMEs against them. A number written down twice will eventually disagree with itself (§13.37).

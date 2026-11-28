@@ -86,6 +86,16 @@ jobs:
       - name: Documented shortcuts are exercised by the probe
         run: node scripts/shortcut-check.mjs
 
+      # The browser probe needs a real Chrome over CDP and is NOT run here (see the
+      # note at the bottom of this file). Its receipt is: what stops "the probe passed"
+      # from being a claim about a tree that no longer exists. This recomputes a digest
+      # of src/ and fails when the probe last passed against different sources — which
+      # is exactly what happened twice in one week (a 30 s eval cap that reported
+      # "unparsable" instead of a red assertion, and a stale run used to justify a
+      # commit). It cannot prove the probe would pass now; it proves nobody forgot.
+      - name: Browser probe receipt matches src/
+        run: node scripts/probe-receipt-check.mjs
+
 # NOT run here, deliberately:
 #   scripts/browser-check.mjs — needs a real Chrome over CDP (`agent-browser`).
 #   Installed locally before release; wiring a browser into this runner is more

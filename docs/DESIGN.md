@@ -9701,6 +9701,43 @@ panel text: Trace ViewUserStepToolCompactionerror⏮⇤◀…
 3. 扫 UI 文案必须区分 **chrome 与 data**。站点标签里嵌着会话原文，那不是缺陷。
 
 
+### 13.69.9 探针跑不进 CI，于是"探针通过了"可以是关于一段不再存在的代码
+
+浏览器探针（48 组 / 314 条断言）跑不进 CI，这是**有意的**：`.github/workflows/check.yml`
+末尾写着理由——需要真 Chrome over CDP，而一个时红时绿的浏览器 job 会训练人忽略红构建。
+
+代价在 2026-11-28 这一周具体地暴露了两次：
+
+1. `probe-detail2.js` 涨到 37 秒，超过 `agent-browser eval` 的 30 秒上限。做变异验证时它返回
+   `did not return a parsable result`——**读起来像工具出了问题，而不是断言失败**，于是那轮
+   "变异验证"看起来是通过的。实际上它什么都没验证。
+2. `src/` 在探针跑过之后继续改动，没有任何地方提示。提交说明里写着"探针全绿"，
+   而那句话描述的是更早的树。
+
+两个事故的共同点是：**证据和它声称描述的对象脱钩了**，而从 CI 的角度看一切正常。
+
+修法不是把 Chrome 塞进 CI（那会制造上面说的时红时绿），而是让 `browser-check.mjs`
+在 PASS 时写一份凭证 `test/browser/probe-receipt.json`：
+
+```json
+{ "src_digest": "72f730910b0ee5aa…", "groups": 48, "ran_at": "2026-11-28T14:24:47.345Z" }
+```
+
+`probe-receipt-check.mjs` 重算 `src/*.js` 的摘要并对比，不一致就红，并直接告诉你该跑哪条命令。
+它进了 `npm run check`（第 11 步）和 CI，所以 `prepublishOnly` 也覆盖到了。
+
+**它证明什么、不证明什么**（写在这里，因为这类守卫最容易变成"有它就安心"）：
+
+- 证明：探针在某个 src/ 摘要上通过过，而那个摘要与当前的树相同。
+- 不证明：探针现在还会通过（只有真的跑才知道）。
+- 不证明：有人看过结果。凭证是机器写的，谁都能改文件——它是防遗忘，不是防伪造。
+
+首次接入时做过的验证：给 `src/00-locale.js` 追加一个换行 → `probe-receipt-check` 退出码 1，
+打印 `STALE — src/ changed after the probe last passed`；恢复后退出码 0。
+
+这条守卫还带来一个必须明说的流程变化：**改过 `src/` 就必须先跑探针再 `npm run check`**。
+只改文档、测试或脚本时凭证不受影响，不会打扰。
+
 ### 13.70 流式快照从没被画出来过；修的时候撞上 30 秒上限，把探针拆成两半（2026-11-26）
 
 #### 现象

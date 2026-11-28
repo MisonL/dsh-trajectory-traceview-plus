@@ -11,6 +11,7 @@
  * suite: the smoke suite must stay runnable without a browser.
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -18,6 +19,9 @@ const root = path.resolve(import.meta.dirname, "..");
 const shots = process.argv.includes("--shots");
 const run = (cmd, args, input) => spawnSync(cmd, args, { cwd: root, input, encoding: "utf8", timeout: 180000 });
 
+// Where the "the probe really ran against this src/" receipt lives. Kept in git: the
+// point is that a reader of the repo can see it, not that a machine writes it.
+const PROBE_RECEIPT = path.join(root, "test", "browser", "probe-receipt.json");
 const build = run("node", ["scripts/browser-harness.mjs"]);
 if (build.status !== 0) { console.log(build.stdout + build.stderr); process.exit(1); }
 
@@ -103,7 +107,27 @@ if (parsed.failures.length === 0) {
 	// README claim "13 项行为" for a file with 47 assertions, which undersold the
 	// coverage by 3.5x. Say what it actually counts.
 	const groups = Object.keys(parsed.info).length;
+	// Receipt: the probe cannot run in CI (needs a real Chrome over CDP, see the note
+	// at the bottom of .github/workflows/check.yml), so its ENTIRE value depends on
+	// someone having actually run it against this exact src/. Two things went wrong
+	// here recently and both looked green from CI's side:
+	//   - a probe that hit the 30 s eval cap reported "unparsable", which reads like a
+	//     tool failure rather than a red assertion, so a mutation run "passed";
+	//   - a stale probe run was used to justify a commit while src/ had moved on.
+	// `npm run check` (and therefore `prepublishOnly`) now refuses to be green unless
+	// this receipt matches a digest of src/. It is not proof; it is the missing signal.
+	const srcDigest = createHash("sha256");
+	for (const f of fs.readdirSync(path.join(root, "src")).sort()) {
+		if (f.endsWith(".js")) srcDigest.update(f + "\u0000" + fs.readFileSync(path.join(root, "src", f)) + "\u0000");
+	}
+	const receipt = {
+		src_digest: srcDigest.digest("hex"),
+		groups,
+		ran_at: new Date().toISOString()
+	};
+	fs.writeFileSync(PROBE_RECEIPT, JSON.stringify(receipt, null, 2) + "\n");
 	console.log("browser-check: PASS (" + groups + " observation groups recorded, 0 failures)");
+	console.log("browser-check: receipt written to " + PROBE_RECEIPT);
 	process.exit(0);
 }
 console.log("browser-check: FAIL");

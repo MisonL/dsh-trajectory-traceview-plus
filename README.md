@@ -109,7 +109,7 @@ dsh-trajectory-traceview-plus/   # 仓库根（目录名 = npm 包名）
 ├── CHANGELOG.md          # 发布记录（version-check 会核对版本条目）
 ├── screenshot/           # 效果截图（README「效果预览」用）
 ├── .github/workflows/
-│   └── check.yml         # CI：9 项门禁（本地命令的同序复现）
+│   └── check.yml         # CI：10 项门禁（本地命令的同序复现）
 ├── src/                  # 浏览器端源码（lib/client.js 由它生成，不要手改产物）
 ├── scripts/
 │   ├── build-client.mjs  # src/ -> lib/client.js
@@ -276,8 +276,8 @@ node scripts/provenance.mjs
 改了 `src/`却忘了重建时，`--check`会失败，`test/smoke.test.cjs`也会报 `BUILD1`。`lib/index.js`（宿主半部）是无操作桩；`lib/client.js`是经典脚本（`window.__ModuleLoader__.load`），由客户端模块系统直接服务。
 
 ```powershell
-npm run check              # 10 步：build --check / provenance --check / version-check / doc-ref-check
-                           #       doc-heading-check / smoke / readme-numbers / shortcut-check / harness-stamp / path-leak-check
+npm run check              # 11 步：build --check / provenance --check / version-check / doc-ref-check
+                           #       doc-heading-check / smoke / readme-numbers / shortcut-check / harness-stamp / path-leak-check / probe-receipt-check
 npm test                   # 只跑 smoke
 ```
 
@@ -353,7 +353,8 @@ MIT。原版 © [AFAP](https://github.com/AFAP/dsh-trajectory-traceview)；本�
 # 1-3 改内容
 #   改 package.json 的 version、补 CHANGELOG.md 的版本条目
 node scripts/provenance.mjs              # 4. 刷新来源清单（新增/改名文件后必须重跑）
-npm run check                            # 5. 10 步门禁，全绿再往下
+node scripts/browser-check.mjs           # 4.5 跑真正的浏览器探针（需要 Chrome），并写下凭证
+npm run check                            # 5. 11 步门禁，全绿再往下（含凭证校验）
 git add -A; git commit -m "..."          # 6.
 git push origin main                     # 7.
 git tag -a v0.11.7 -m "..."              # 8.
@@ -363,6 +364,13 @@ gh release create v0.11.7 --notes-file … # 11. 徽章读的是 Release，不�
 
 node scripts/release-status.mjs          # 12. 四处对齐了吗？（tag / Release / npm 元数据 / tarball）
 ```
+
+**改过 `src/` 就必须重跑步骤 4.5**，否则步骤 5 会红：`probe-receipt-check` 拿
+`test/browser/probe-receipt.json` 里的源码摘要和当前 `src/` 对比，不一致就报
+`STALE — src/ changed after the probe last passed`。这条守卫存在的原因很具体：浏览器探针
+跑不进 CI（需要真 Chrome），于是"探针通过了"很容易变成一句关于**已经不存在的代码**的话。
+它只证明"某个 src/ 摘要确切等于当前的树、探针在那上面通过过一次"，**不证明探针现在还会通过**，
+也不证明有人看过结果——是补上一个缺失的信号，不是测试的替代品。
 
 **第 10 步最容易漏，而且不会有任何报错**：`git push` + `git tag` 之后仓库看起来"发布完了"，但 registry 上还是旧版本。任何人 `npm i <包名>@latest` 拿到的都是旧包。这个仓就发生过一次——tag 和 Release 都在，npm 还停在上一版（§13.47）。
 
@@ -376,12 +384,12 @@ node scripts/release-status.mjs          # 12. 四处对齐了吗？（tag / Rel
 - 版本号相对已有 tag 倒退 → 同上（`F3`）
 
 这些检查都在 CI 里跑（`.github/workflows/check.yml`），push 到 main 和提 PR 时自动执行。
-门禁本身是 9 项：`build-client --check`、`node --check lib/client.js`、`provenance --check`、
-`version-check`、`doc-ref-check`、`doc-heading-check`、smoke、readme-numbers、shortcut-check
+门禁本身是 10 项：`build-client --check`、`node --check lib/client.js`、`provenance --check`、
+`version-check`、`doc-ref-check`、`doc-heading-check`、smoke、readme-numbers、shortcut-check、probe-receipt-check
 （前面还有一步 `npm ci --include=dev` 装依赖）。
 
-本地 `npm run check` 跑其中 10 步（`build-client --check`、`provenance --check`、`version-check`、
-`doc-ref-check`、`doc-heading-check`、smoke、readme-numbers、shortcut-check、harness-stamp、path-leak-check）
+本地 `npm run check` 跑其中 11 步（`build-client --check`、`provenance --check`、`version-check`、
+`doc-ref-check`、`doc-heading-check`、smoke、readme-numbers、shortcut-check、harness-stamp、path-leak-check、probe-receipt-check）
 ——只差 CI 里的 `node --check lib/client.js`，够用于日常提交；发布前再按 §11 把 `browser-check`
 也跑一遍。其中 `harness-stamp` 确认手工打开 `harness.html` 前它没有内联旧 bundle，
 `path-leak-check` 确认随包发布的文件里没有本机绝对路径。
