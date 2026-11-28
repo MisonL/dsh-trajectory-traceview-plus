@@ -919,8 +919,9 @@
 	}));
 
 
-	// Hand the known-good snapshot to the next half: each eval is its own scope.
-	window.__detailBase = healthySnap;
+	// No hand-off any more: the later halves rebuild this state from the fixture
+	// constructors (`window.__h.reset()` / `.__h.seed()`), so nothing here silently
+	// becomes someone else's starting point.
 
 	return JSON.stringify({ failures, info });
 })()

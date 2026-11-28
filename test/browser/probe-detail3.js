@@ -10,8 +10,10 @@
    halves leave. */
 
 (async function () {
-	const healthySnap = window.__detailBase;
 	const tick = (ms) => new Promise((r) => setTimeout(r, ms === void 0 ? 120 : ms));
+	window.__h.reset();
+	await tick(400);
+	const healthySnap = window.__h.seed();
 	const failures = [];
 	const info = {};
 	const fail = (m) => failures.push(m);

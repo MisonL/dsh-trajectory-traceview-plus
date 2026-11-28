@@ -20,8 +20,19 @@
 	// Declared INSIDE the IIFE: a top-level `const` here lives on the page's global scope,
 	// and the NEXT probe file evaluating in the same page then dies with
 	// "Identifier 'healthySnap' has already been declared" (measured with probe-detail3).
-	const healthySnap = window.__detailBase;
+	//
 	const tick = (ms) => new Promise((r) => setTimeout(r, ms === void 0 ? 120 : ms));
+	// Built from the fixture constructors, NOT taken from the previous half. `__detailBase`
+	// was "whatever the last file left in the store", so a group that changed the store and
+	// forgot to restore it moved this half's starting point — an undeclared dependency that
+	// only showed up as a failure three groups later (§13.70).
+	//
+	// `reset()` above `tick` is a TDZ error, not a style nit: `tick` is a `const` declared
+	// later in this function, so awaiting it first throws "Cannot access 'tick' before
+	// initialization" — the exact class of bug Z1/Z2 guard against in src/.
+	window.__h.reset();
+	await tick(400);
+	const healthySnap = window.__h.seed();
 	const waitFor = async (fn, budgetMs) => {
 		const until = Date.now() + (budgetMs === void 0 ? 3000 : budgetMs);
 		while (Date.now() < until) {

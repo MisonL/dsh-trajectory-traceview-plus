@@ -267,7 +267,31 @@
 		else document.body.removeAttribute("data-ds-dark-theme");
 		return document.body.hasAttribute("data-ds-dark-theme");
 	};
+	// Rebuild the seed snapshot from the fixture constructors. Each probe half used to
+	// take its "known good" state from whatever the PREVIOUS half left in the store
+	// (`window.__detailBase`), which made the files order-dependent in a way nothing
+	// declared: a group that changed the store and did not restore it silently moved the
+	// starting point of every later half. Building from scratch makes each half start
+	// from the same place no matter what ran before it.
+	//
+	// The constructors are called again (not aliased) so a half that mutates its copy
+	// cannot poison the seed for the next one.
+	function seedSnap() {
+		return {
+			eventNodes: buildNodes({ extraTurns: 3 }),
+			requests: buildRequests(),
+			callSchemas: new Map([["c1", {
+				name: "pwsh",
+				description: "Run a PowerShell command",
+				parameters: { type: "object", properties: { cmd: { type: "string" } } }
+			}]]),
+			runningCalls: [],
+			partial: null
+		};
+	}
 	window.__h = {
+		reset: function () { store.set(seedSnap()); },
+		seed: function () { return seedSnap(); },
 		setNodes: function (nodes) { store.set(Object.assign({}, store.value, { eventNodes: nodes })); },
 		setSnap: function (patch) { store.set(Object.assign({}, store.value, patch)); },
 		setPartial: function (partial) { store.set(Object.assign({}, store.value, { partial: partial })); },
