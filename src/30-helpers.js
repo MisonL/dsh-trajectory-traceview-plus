@@ -292,7 +292,25 @@
 			// The budget silently dropped the tail: a parent with 20,000 children rendered
 			// 1,999 and NOTHING anywhere said so — not the panel, not the export. Reporting
 			// it is the difference between "this is all there was" and "this is all that fit".
-			return { list: out, total: list.length, truncated: budget.used >= SUB_CALL_MAX_TOTAL };
+			// `total` is what the reader is told the WHOLE set contains. It was `list.length`
+			// (the number of ROOTS) while the budget counts NODES, so a parent with four roots
+			// holding 2,340 nodes rendered "showing the first 4 of 4" — a sentence that
+			// contradicts itself in the same clause. Count the nodes.
+			//
+			// `truncated` also compared against the cap with `>=`, so a list of exactly
+			// SUB_CALL_MAX_TOTAL nodes reported "showing the first 2000 of 2000" although
+			// nothing had been dropped.
+			let nodesTotal = 0;
+			const countNodes = (sub, depth) => {
+				if (sub == null || typeof sub !== "object") return;
+				nodesTotal += 1;
+				const kids = Array.isArray(sub.subCalls) ? sub.subCalls : [];
+				if (kids.length === 0) return;
+				if ((Number.isSafeInteger(depth) ? depth : 0) + 1 >= SUB_CALL_MAX_DEPTH) { nodesTotal += kids.length; return; }
+				for (const k of kids) countNodes(k, (Number.isSafeInteger(depth) ? depth : 0) + 1);
+			};
+			for (const sub of list) countNodes(sub, 0);
+			return { list: out, total: nodesTotal, truncated: nodesTotal > SUB_CALL_MAX_TOTAL };
 		}
 		/** Map one sub-call entry (settled ToolResultNode or running shape) to full detail. */
 		function subDetailOf(sub, depth, budget, tr) {
@@ -941,7 +959,11 @@
 		 */
 		function snapshotContract(snap) {
 			const problems = [];
-			if (snap == null || typeof snap !== "object") return { ok: false, problems: ["no-snapshot"] };
+			// `problems` is a list of problem CODES (at most four), not a record count. The
+			// panel printed its length as "N 条记录结构异常", so three malformed records read
+			// as "1". `badRecords` is the number the sentence actually promised.
+			let badRecords = 0;
+			if (snap == null || typeof snap !== "object") return { ok: false, problems: ["no-snapshot"], badRecords: 0 };
 			if (!("eventNodes" in snap)) problems.push("missing-eventNodes");
 			else if (!Array.isArray(snap.eventNodes)) problems.push("eventNodes-not-array");
 			else {
@@ -954,9 +976,9 @@
 					// show its incompatibility notice instead of throwing mid-render.
 					else if (n.content !== void 0 && n.content !== null && !Array.isArray(n.content)) badShape += 1;
 				}
-				if (badShape > 0) problems.push("bad-node-shape");
+				if (badShape > 0) { problems.push("bad-node-shape"); badRecords = badShape; }
 			}
-			return { ok: problems.length === 0, problems };
+			return { ok: problems.length === 0, problems, badRecords };
 		}
 		/**
 		 * True when a NON-EMPTY snapshot produced no usable node at all. That is the
@@ -2234,7 +2256,10 @@
 							// Same distinction as the card: a compaction replay is not a missing call.
 							: station.kind === "orphan-tool" ? t(station.replayOf !== null && station.replayOf !== void 0 ? "node.replayedTool" : "node.orphanTool")
 								: station.kind === "unknown" ? t("node.unknown")
-									: String(station.kind);
+									: station.kind === "retry" ? t("node.retry")
+										: station.kind === "command" ? t("node.command")
+											: station.kind === "maxTokens" ? t("node.maxTokens")
+												: String(station.kind);
 			const parts = [`${position} / ${total}`, kind];
 			if (station.kind === "step" && typeof station.turn === "number") parts.push(`${t("node.turn")} ${String(station.turn)}`);
 			const meta = Array.isArray(station.meta) && station.meta.length > 0 ? station.meta.join(" · ") : "";
@@ -2242,7 +2267,10 @@
 			if (station.hasError === true) parts.push(t("meta.error"));
 			const excerpt = stationExcerpt(station);
 			if (excerpt !== "") parts.push(excerpt);
-			return parts.join("，");
+			// The separator was a hard-coded full-width comma (U+FF0C), so every English
+			// aria-label read "5 / 40，Step 5，Turn 2". The existing guards missed it: the CJK
+			// scans look for Han characters only, and skip `[role=option]` elements entirely.
+			return parts.join(t("a11y.sep"));
 		}
 		/**
 		 * Cached lower-cased haystack for one station. Built at most once per station
@@ -2326,7 +2354,14 @@
 			// reply that its own card calls "步骤 1", and the number changed depending on
 			// how much history happened to be loaded when the export ran.
 			const stepNum = Number.isFinite(station.turnStep) ? station.turnStep : station.stepNo;
-			const head = station.kind === "step" ? `${t("node.step")} ${station.turn ?? "?"}.${stepNum ?? "?"}` : station.kind;
+			// Fallback through `t` — the raw kind leaked the internal identifier into a
+			// Chinese export ("# 本步导出 · user").
+			const kindName = (() => {
+				const key = `node.${String(station.kind)}`;
+				const hit = t(key);
+				return hit !== key ? hit : String(station.kind);
+			})();
+			const head = station.kind === "step" ? `${t("node.step")} ${station.turn ?? "?"}.${stepNum ?? "?"}` : kindName;
 			L.push(`# ${t("export.stepTitle")} · ${head}`);
 			L.push("");
 			const anchor = anchorOf(station);
@@ -2411,7 +2446,12 @@
 			// compaction) keep their payload on the STATION, not in `cells`. Without this
 			// the "copy this step" button produced a near-empty file for six station types.
 			const extras = [];
-			if (station.kind === "orphan-tool") {
+			if (station.kind === "user") {
+				// The panel renders `station.text` for a user message; `extras` had no branch
+				// for it, so "copy this step" on the most common station type produced a file
+				// containing only a heading and an anchor.
+				extras.push(station.text !== "" && station.text !== void 0 ? proseSafe(station.text) : "…");
+			} else if (station.kind === "orphan-tool") {
 				if (station.name) extras.push(`**🔧 ${station.name}**`);
 				if (station.args) { extras.push(""); extras.push(...fencedBlock(prettyArgs(String(station.args)) || String(station.args), "json")); }
 				if (station.isError) extras.push(`\n> ✗ ${station.errorName ?? t("kpi.errors")}`);
@@ -2496,6 +2536,11 @@
 				// `mdBlocks` fence check) has always accepted the indent.
 				.replace(/(^|\n)([ \t]{0,3})(~{3,})/g, (m, lead, pad, run) => lead + pad + "\\~".repeat(run.length))
 				.replace(/<(\/?)(details)\b/gi, "&lt;$1$2")
+				// An unclosed `<!--` comments out everything after it in the rendered file.
+				// Measured: a user message ending mid-comment hid the rest of the export from
+				// every renderer, while the file text was still there. Same class of problem
+				// as `</details>` above — prose that can restructure the document.
+				.replace(/<!(--)?/g, "&lt;!$1")
 				// A content line that starts with `#` becomes a real heading in the export and
 				// silently re-sections the document (measured: a compaction summary containing
 				// "### 伪造标题" produced a section the panel never showed). Escaping turns it
@@ -2845,7 +2890,12 @@
 							if (cell.text !== "") { L.push(""); L.push(proseSafe(cell.text)); }
 						} else if (cell.kind === "tool") {
 							L.push("");
-							L.push(`#### ${cell.isError ? "✗" : "✓"} 🔧 ${cell.name}${cell.durationMs != null ? ` _(${fmtMs(cell.durationMs)})_` : ""}`);
+							// A call that has not returned is neither ✓ nor ✗. Writing ✓ asserted success
+							// for work that was still in flight — the panel shows a live dot plus
+							// "running", so the file contradicted the screen.
+							const mark = cell.running === true ? "…" : cell.isError ? "✗" : "✓";
+							const runningNote = cell.running === true ? ` _(${t("chip.running")})_` : "";
+							L.push(`#### ${mark} 🔧 ${cell.name}${cell.durationMs != null ? ` _(${fmtMs(cell.durationMs)})_` : ""}${runningNote}`);
 							if (cell.args !== "") { L.push(""); L.push(...fencedBlock(prettyArgs(cell.args) || cell.args, "json")); }
 							if (cell.resultText !== "") { L.push(""); L.push(`**${t("detail.result")}**`); L.push(""); L.push(...fencedBlock(cell.resultText.length > 4000 ? `${cell.resultText.slice(0, 4000)}\n…(${fmtInt(cell.resultText.length)} ${t("detail.chars")})` : cell.resultText)); }
 							for (const sub of cell.subCalls) {

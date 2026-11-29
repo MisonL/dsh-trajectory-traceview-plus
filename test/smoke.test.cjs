@@ -1662,6 +1662,66 @@ if (!liveStep.cells.some((c) => c.kind === "assistant" && c.text.includes("正�
 		if (!md.includes("REAL_RESULT")) throw new Error("EXPORT1 the tool result was swallowed by an unescaped fence");
 	}
 
+	// ── AUDIT1: the medium-severity findings from the 24-way external review ──
+	// Each of these was a real, user-visible contradiction; none had an assertion.
+	{
+		const one = (nodes, extra) => deriveTraceTree({
+			eventNodes: nodes, requests: [], callSchemas: new Map(), runningCalls: [], partial: null, ...(extra || {})
+		}, t);
+
+		// (a) A user station's "copy this step" used to be an empty file: `extras` had no
+		//     branch for `user`, whose body lives on `station.text`, not in `cells`.
+		const userTree = one([{ kind: "user", seq: 10, time: 1000, turn: 1, content: [{ type: "text", text: "这是用户的问题，包含重要上下文" }] }]);
+		const userPack = buildStepMarkdown(userTree.stations[0], [], false, t);
+		if (!userPack.includes("这是用户的问题")) throw new Error("AUDIT1 the per-step pack dropped a user message body");
+
+		// (b) A tool call that has NOT returned must not be exported with a ✓.
+		const runningTree = one([
+			{ kind: "user", seq: 1, time: 1000, turn: 1, content: [{ type: "text", text: "q" }] },
+			{ kind: "assistant", seq: 2, time: 2000, turn: 1, step: 1, messageId: "m1", blocks: [{ kind: "tool-call", callId: "cc1", name: "bash", argsRaw: "{}" }] }
+		], { runningCalls: [{ callId: "cc1", name: "bash", turn: 1, step: 1, startedAt: 2000 }] });
+		const runningMd = buildTraceMarkdown(runningTree, t);
+		if (/#### ✓ 🔧 bash/.test(runningMd)) throw new Error("AUDIT1 a still-running tool call was exported as a completed (✓) one");
+
+		// (c) `subCallsTotal` is what the reader is told the whole set contains; it counted
+		//     ROOTS while the budget counts NODES, producing "showing the first 4 of 4".
+		const mkSub = (i, n) => ({ callId: "s" + i, name: "sub", content: [], subCalls: Array.from({ length: n }, (_, j) => ({ callId: "s" + i + "_" + j, name: "leaf", content: [] })) });
+		const subTree = one([
+			{ kind: "user", seq: 1, time: 1000, turn: 1, content: [{ type: "text", text: "q" }] },
+			{ kind: "assistant", seq: 2, time: 2000, turn: 1, step: 1, messageId: "m1", blocks: [{ kind: "tool-call", callId: "c1", name: "bash", argsRaw: "{}" }] },
+			{ kind: "tool-result", seq: 3, time: 3000, turn: 1, step: 1, callId: "c1", call: { name: "bash", argsRaw: "{}" }, callTime: 2000,
+				content: [{ type: "text", text: "R" }], subCalls: [mkSub(0, 584), mkSub(1, 584), mkSub(2, 584), mkSub(3, 584)] }
+		]);
+		const subCell = subTree.stations.flatMap((x) => x.cells || []).find((c) => c.kind === "tool");
+		if (subCell === void 0) throw new Error("AUDIT1 the nested-sub-call fixture produced no tool cell");
+		if (subCell.subCallsTotal <= subCell.subCalls.length) {
+			throw new Error("AUDIT1 subCallsTotal (" + subCell.subCallsTotal + ") is not larger than the number of roots (" + subCell.subCalls.length + "), so the truncation notice reads \"first N of N\"");
+		}
+
+		// (d) An unclosed `<!--` in prose comments out the rest of the rendered export.
+		const htmlMd = buildTraceMarkdown(one([
+			{ kind: "user", seq: 10, time: 1000, turn: 1, content: [{ type: "text", text: "开头 <!-- 注释\n后面还有内容" }] }
+		]), t);
+		if (htmlMd.includes("<!--")) throw new Error("AUDIT1 an HTML comment opener survived into the export and will hide everything after it");
+
+		// (e) "N 条记录结构异常" promised a record count, but printed the number of problem
+		//     CODES (at most four), so three broken records read as "1".
+		const badTree = one([
+			{ kind: "user", seq: 1, time: 1000, turn: 1, content: "不是数组" },
+			{ kind: "user", seq: 2, time: 2000, turn: 1, content: 42 },
+			{ kind: "user", seq: 3, time: 3000, turn: 1, content: { a: 1 } }
+		]);
+		if (badTree.contract.badRecords !== 3) throw new Error("AUDIT1 three malformed records reported as " + String(badTree.contract.badRecords));
+
+		// (f) The command card was the only card branch that bypassed `cardText`, so a huge
+		//     `/deploy …` argument went into the DOM whole. Check the SOURCE: at that size a
+		//     render test would be slow and would still not prove the cap exists.
+		const viewSrc = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "src", "40-view.js"), "utf8");
+		if (!/className: "dstv_argsPrev", title: cardTitle\(s\.args\), children: cardText\(s\.args\)/.test(viewSrc)) {
+			throw new Error("AUDIT1 the command card no longer routes its arguments through cardText");
+		}
+	}
+
 	// ── FENCE2: EVERY free-text path into Markdown must be escaped, not just the ones
 	// that happened to be fixed first. Two were still raw, and both let ONE stray fence
 	// swallow the rest of the file: the per-step pack's rebuilt message bodies, and a

@@ -1302,7 +1302,10 @@
 					tree.contract != null && tree.contract.ok !== true && N > 0 ? jsx("span", {
 						className: "dstv_chip warn",
 						title: `${t("view.malformedTip")} [${(tree.contract.problems ?? []).join(", ")}]`,
-						children: `⚠ ${t("view.malformed").replace("{n}", String(tree.contract.problems.length))}`
+						// `badRecords` when the snapshot loaded but some records are broken;
+						// otherwise fall back to the code count, which is what the
+						// structural failures (no snapshot, missing field) actually mean.
+						children: `⚠ ${t("view.malformed").replace("{n}", String(tree.contract.badRecords > 0 ? tree.contract.badRecords : tree.contract.problems.length))}`
 					}, "hMalformed") : null,
 					tree.nodeStats != null && tree.nodeStats.unknown > 0 ? jsx("span", {
 						className: "dstv_chip warn",
@@ -1789,7 +1792,11 @@
 						className: "dstv_hcard commandCard",
 						children: [
 							jsx("span", { className: "dstv_name", children: `⚡ ${s.name}` }, "cmName"),
-							s.args !== "" ? jsx("div", { className: "dstv_argsPrev", children: s.args }, "cmArgs") : null,
+							// cardText, like the other eleven card branches. This one passed the raw
+							// string, so a 400k-character `/deploy …` argument put all of it in the
+							// DOM (measured) — `.dstv_argsPrev` only clips it VISUALLY with
+							// `overflow:hidden`, the node and the data were both still there.
+							s.args !== "" ? jsx("div", { className: "dstv_argsPrev", title: cardTitle(s.args), children: cardText(s.args) }, "cmArgs") : null,
 							s.outcomeKind === "error" ? jsx("div", { className: "dstv_text sec dstv_clamp2", children: `✗ ${s.outcomeText || t("meta.error")}` }, "cmOut") : null
 						]
 					}, cardKey);
@@ -1857,6 +1864,10 @@
 						"data-done": done ? "true" : undefined,
 						"data-dim": reached ? undefined : "true",
 						"data-active": tickActive ? "true" : undefined,
+						// `data-active` is CSS only. Without this, the strip is N buttons whose
+						// accessible names are structurally identical, so a screen-reader user
+						// cannot tell which one is the current station.
+						"aria-current": tickActive ? "true" : undefined,
 						"data-live": s.kind === "step" && s.live === true ? "true" : undefined,
 						"data-match": matched ? "true" : undefined,
 						// Roving tabindex, same as the station list. This strip is a SECOND
@@ -2217,7 +2228,7 @@
 					return jsxs("div", { className: "dstv_dBody", children: [
 						jsx("span", { className: "dstv_dLabel", children: s.label }, "cmLbl"),
 						jsx("div", { className: "dstv_dText", children: `/${s.name}` }, "cmTxt"),
-						s.args !== "" ? jsx("div", { className: "dstv_code", children: s.args }, "cmArgs") : null,
+						s.args !== "" ? jsx(FoldedPre, { text: s.args, expandLabel: t("detail.showAll"), collapseLabel: t("detail.collapse"), suffix: t("detail.chars"), emptyLabel: t("detail.noArgs") }, "cmArgs") : null,
 						s.outcomeText !== "" ? jsx("div", { className: "dstv_dText sec", children: s.outcomeText }, "cmOut") : null
 					] });
 				}
@@ -2441,7 +2452,11 @@
 			}
 
 			const badgeCls = activeStation.kind === "user" ? "user" : activeStation.kind === "error" ? "error" : (activeStation.kind === "compaction" || activeStation.kind === "retry" || activeStation.kind === "command" || activeStation.kind === "maxTokens" || activeStation.kind === "orphan-tool" || activeStation.kind === "unknown") ? "violet" : "";
-			const badgeText = activeStation.label;
+			// `label` is only set for stations the fold names (step, error, retry, …). A user
+			// station carries `who`/`text` instead, so this rendered an EMPTY pill (measured
+			// 16×4 px of padding-only) on the most common station type in the panel.
+			const badgeText = activeStation.label
+				?? (activeStation.kind === "user" ? t("node.user") : t(`node.${String(activeStation.kind)}`) !== `node.${String(activeStation.kind)}` ? t(`node.${String(activeStation.kind)}`) : String(activeStation.kind));
 			const activeModel = activeStation.kind === "step" ? (activeStation.request?.config?.model ?? activeStation.modelHint ?? null) : (activeStation.kind === "compaction" ? activeStation.crequest?.config?.model ?? null : null);
 			const activeClock = fmtClock(activeStation.time);
 
