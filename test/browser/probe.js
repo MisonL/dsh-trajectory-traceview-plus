@@ -506,5 +506,22 @@
 		fail("the harness cannot switch themes");
 	}
 
+
+	// Every group shares ONE store. A group that changes it and forgets to put it back is
+	// invisible at the point it happens: the failure surfaces later, inside an unrelated
+	// group, as "the fixture is wrong" (measured — a group restored a local four-message
+	// window instead of the shared one, and the English-chrome probe then failed with
+	// "no step station to open the English detail panel on"). Catching it at the end of the
+	// half names the half that did it; the alternative is a bisect.
+	{
+		const seedEnd = window.__h.seed();
+		const endNow = window.__store.value;
+		const endNodes = (endNow.eventNodes || []).length;
+		if (endNodes !== seedEnd.eventNodes.length) {
+			fail("this half left " + endNodes + " event nodes behind, expected " + seedEnd.eventNodes.length + " — some group did not restore the store");
+		}
+		if ((endNow.partial ?? null) !== null) fail("this half left a streaming partial behind");
+	}
+
 	return JSON.stringify({ failures, info });
 })()
