@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.11 — 折叠按钮的真 ARIA（2026-11-29）
 
 - **折叠按钮的 ARIA 语义是假的，已改成真正的 toggle。** 上一版那个「显示全文」按钮点完
   就把自己换成全文，却硬编码了 `aria-expanded="false"`：那个状态永远变不成 true，
