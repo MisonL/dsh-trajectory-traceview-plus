@@ -495,5 +495,32 @@
 		await tick(300);
 	}
 
+	// 23s) a restored position must survive the mount, and must not be written back over.
+	// The panel remounts on ordinary things (chat tab and back), `initDone` is a fresh ref
+	// each time, and in an ACTIVE session the "first landing" effect always finds a live
+	// station — so it overwrote the restored `revealed`, and the persistence effect then
+	// saved the NEW value. Measured with the guard removed: selection jumped 1 → 14 and the
+	// stored `{revealed:2}` became `{revealed:15}`.
+	{
+		const SK = "probe-23s";
+		window.__h.reset();
+		await tick(300);
+		window.__h.setPartial({ turn: 9, step: 1, blocks: [{ kind: "text", text: "正在写…" }] });
+		await tick(400);
+		const storeKey = "dstv:view:1:" + SK;
+		window.sessionStorage.setItem(storeKey, JSON.stringify({ revealed: 2, query: "" }));
+		window.__remount({ sessionKey: SK });
+		await tick(1400);
+		const optsS = [...document.querySelectorAll("[role=option]")];
+		const selS = optsS.map((o) => o.getAttribute("aria-selected")).indexOf("true");
+		if (selS !== 1) fail("a restored position (revealed=2) landed on station index " + selS + " after remount");
+		const storedS = window.sessionStorage.getItem(storeKey);
+		if (storedS === null || !/"revealed":2/.test(storedS)) fail("the remount overwrote the stored position: " + JSON.stringify(storedS));
+		info.restore = { selected: selS, stored: storedS };
+		window.sessionStorage.removeItem(storeKey);
+		window.__h.reset();
+		await tick(300);
+	}
+
 	return JSON.stringify({ failures, info });
 })()
