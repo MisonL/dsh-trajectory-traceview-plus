@@ -11,6 +11,16 @@
 
 (async function () {
 	const tick = (ms) => new Promise((r) => setTimeout(r, ms === void 0 ? 120 : ms));
+	// Replay advances on its own interval; a fixed sleep would either be flaky (too short)
+	// or slow (too long). Poll the condition and report whether the budget ran out.
+	const waitFor = async (fn, budgetMs) => {
+		const until = Date.now() + (budgetMs === void 0 ? 3000 : budgetMs);
+		while (Date.now() < until) {
+			if (fn()) return true;
+			await tick(60);
+		}
+		return fn();
+	};
 	window.__h.reset();
 	await tick(400);
 	const healthySnap = window.__h.seed();
@@ -279,6 +289,78 @@
 			}
 		}
 		window.__store.set(Object.assign({ partial: null }, healthySnap));
+		await tick(250);
+	}
+
+	// 23o) the match counter must follow a LIVE partial.
+	// The probe pinned the counter's behaviour for a static window, and the streaming
+	// groups pinned what a partial renders — nobody pinned the two together. The counter
+	// is derived from the same station list the partial rebuilds, so a cache key that
+	// ignored streaming would leave it frozen at a stale number while the card updated.
+	{
+		const baseS = { requests: [], callSchemas: new Map(), runningCalls: [] };
+		const nodesS = [
+			{ kind: "user", seq: 1, time: 1000, turn: 1, content: [{ type: "text", text: "找关键词 alpha" }] },
+			{ kind: "assistant", seq: 2, time: 2000, turn: 1, step: 1, messageId: "m1", blocks: [{ kind: "text", text: "这里有 alpha" }] }
+		];
+		window.__store.set(Object.assign({ eventNodes: nodesS, partial: null }, baseS));
+		await tick(600);
+		const inputS = document.querySelector("input.dstv_searchInput:not(.dstv_anchorInput)");
+		if (inputS === null) fail("the search input vanished before the live-counter check");
+		else {
+			const setterS = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(inputS), "value").set;
+			setterS.call(inputS, "alpha");
+			inputS.dispatchEvent(new Event("input", { bubbles: true }));
+			await tick(350);
+			const counterS = () => (document.querySelector(".dstv_searchCount") || {}).textContent || "";
+			const typed = counterS();
+			if (!/\/\s*2\b/.test(typed)) fail("expected 2 matches for a static window, got " + JSON.stringify(typed));
+			window.__store.set(Object.assign({ eventNodes: nodesS, partial: { turn: 1, step: 2, blocks: [{ kind: "text", text: "新的 alpha 正在输出" }] } }, baseS));
+			await tick(450);
+			if (!/\/\s*3\b/.test(counterS())) fail("the counter did not follow a partial that adds a match: " + JSON.stringify(counterS()));
+			window.__store.set(Object.assign({ eventNodes: nodesS, partial: { turn: 1, step: 2, blocks: [{ kind: "text", text: "不含关键词的输出" }] } }, baseS));
+			await tick(450);
+			if (!/\/\s*2\b/.test(counterS())) fail("the counter did not drop back when the partial lost its match: " + JSON.stringify(counterS()));
+			info.searchLive = { typed, final: counterS() };
+		}
+		// Restore the SHARED healthy snapshot, not the local fixture: these two groups run
+		// right before the English-chrome probe, which needs a window that has a step
+		// station in it. Restoring the local 4-user-message window left it with none and
+		// the next file failed with "no step station to open the English detail panel on".
+		window.__store.set(Object.assign({}, healthySnap));
+		await tick(250);
+	}
+
+	// 23p) replay must keep advancing when new events arrive mid-play.
+	// Replay keys its interval on `[playing, speedMs, N]`; a new event changes `N`, which
+	// REBUILDS the interval. If the rebuild dropped the playhead, the reader would see
+	// replay freeze the moment the model emitted anything — a real scenario, not a corner.
+	{
+		const baseP = { requests: [], callSchemas: new Map(), runningCalls: [] };
+		const mkP = (n) => { const o = []; for (let i = 1; i <= n; i += 1) o.push({ kind: "user", seq: i * 10, time: 1000 + i * 1000, turn: i, content: [{ type: "text", text: "Q" + i }] }); return o; };
+		const selP = () => { const a = [...document.querySelectorAll("[role=option]")].map((o, i) => o.getAttribute("aria-selected") === "true" ? i : -1).filter((i) => i >= 0); return a.length ? a[0] : -1; };
+		window.__store.set(Object.assign({ eventNodes: mkP(4), partial: null }, baseP));
+		await tick(600);
+		const playP = [...document.querySelectorAll("button")].find((b) => /开始回放/.test((b.getAttribute("aria-label") || "") + (b.textContent || "")));
+		if (playP === void 0) fail("no replay button for the mid-play check");
+		else {
+			playP.click();
+			await tick(300);
+			const atStart = selP();
+			// New event arrives while playing: the window grows 4 -> 5.
+			window.__store.set(Object.assign({ eventNodes: mkP(4).concat([{ kind: "user", seq: 99, time: 99000, turn: 9, content: [{ type: "text", text: "新来的" }] }]), partial: null }, baseP));
+			const advanced = await waitFor(() => selP() > atStart, 6000);
+			if (!advanced) fail("replay froze when a new event arrived mid-play (" + atStart + " -> " + selP() + ")");
+			else if (selP() >= 5) fail("replay advanced past the last station: " + selP());
+			info.replayLive = { atStart, landed: selP(), stations: document.querySelectorAll("[role=option]").length };
+			const pauseP = [...document.querySelectorAll("button")].find((b) => /暂停/.test((b.getAttribute("aria-label") || "") + (b.textContent || "")));
+			if (pauseP !== void 0) { pauseP.click(); await tick(250); }
+		}
+		// Restore the SHARED healthy snapshot, not the local fixture: these two groups run
+		// right before the English-chrome probe, which needs a window that has a step
+		// station in it. Restoring the local 4-user-message window left it with none and
+		// the next file failed with "no step station to open the English detail panel on".
+		window.__store.set(Object.assign({}, healthySnap));
 		await tick(250);
 	}
 
