@@ -340,7 +340,7 @@ gh release create v0.11.11 --notes-file … # 11. the badge reads the Release, n
 node scripts/release-status.mjs          # 12. do all four agree? (tag / Release / npm metadata / tarball)
 ```
 
-**Touch `src/` and you must rerun step 4.5**, or the receipt gate goes red:
+**Touch `src/`, the fixture, any probe file, or either driver script, and you must rerun step 4.5**, or the receipt gate goes red:
 `probe-receipt-check` compares the digest inside `test/browser/probe-receipt.json` against
 the current tree and fails with `STALE — the probe inputs changed…`. The digest covers 15
 files (`src/*.js`, `fixture.js`, the five `probe*.js`, two driver scripts) — **including

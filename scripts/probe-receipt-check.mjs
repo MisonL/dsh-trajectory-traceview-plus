@@ -6,7 +6,10 @@
  *   `scripts/browser-check.mjs` needs a real Chrome over CDP, and wiring that into the
  *   CI runner is deliberately not done (see the note at the bottom of
  *   `.github/workflows/check.yml`: a flaky browser job trains people to ignore red
- *   builds). So 48 observation groups / 314 assertions run on a maintainer machine only.
+ *   builds). So the observation groups and assertions run on a maintainer machine only.
+ *   (The counts are deliberately NOT written here: `readme-numbers.mjs` derives them from
+ *   the probe files and guards the READMEs. A second copy in a comment is a second truth
+ *   source, and a second truth source rots first — this line said "48 / 314" within a day.)
  *
  *   That left a hole this script closes. Twice in one week a change was justified by a
  *   probe run that could not be trusted:

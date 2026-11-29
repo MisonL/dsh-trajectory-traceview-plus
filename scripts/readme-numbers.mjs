@@ -7,7 +7,7 @@
  *
  *   - "CI 门禁 7 项"          ← the number of named steps in check.yml, minus Install
  *   - "npm run check 跑 N 步" ← the number of `&&` segments in package.json
- *   - "13 组观测 / 47 条断言" ← probe.js: `info.X =` assignments, `fail(` calls
+ *   - "N 组观测 / M 条断言" ← probe.js: `info.X =` assignments, `fail(` calls
  *
  * Reading the README and comparing it to the workflow by eye already failed twice
  * (the directory tree said "5 项门禁" for weeks after the count became 7). A number
@@ -20,6 +20,15 @@
  *   node scripts/readme-numbers.mjs --print    # show what it thinks the counts are
  */
 import { readFileSync } from 'node:fs';
+import { probeInputs } from './probe-digest.mjs';
+
+// The receipt claims a coverage COUNT ("covers 15 files"); that number rots the moment a
+// probe file is added, which is exactly what a second truth source does. Derive it.
+//
+// Hoisted HERE, next to the import, and not next to its first use: putting it below made
+// the module throw "Cannot access 'digestFileCount' before initialization" — the same TDZ
+// class that Z1/Z2 guard in `src/`, which does not reach this directory.
+const digestFileCount = probeInputs().length;
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -98,7 +107,7 @@ if (process.argv.includes('--print')) {
 // it looked for `N 项` — the audit was wrong, not the document. Anchoring on the
 // sentence is what made it correct.
 const problems = [];
-const counted = { ciGates: 0, localSteps: 0, groups: 0, assertions: 0, extraGroups: 0, extraAssertions: 0, shotsTotalGroups: 0 };
+const counted = { ciGates: 0, localSteps: 0, groups: 0, assertions: 0, extraGroups: 0, extraAssertions: 0, shotsTotalGroups: 0, digestFiles: 0 };
 
 const claim = (file, lineNo, kind, found, want) => {
 	counted[kind] += 1;
@@ -137,6 +146,9 @@ for (const file of ['README.md', 'README.en.md']) {
 
 		// "CI：7 项门禁" / "the seven gates" / "门禁本身是 7 项" / "those 7 gates"
 		for (const m of line.matchAll(/(\d+)\s*项门禁/g)) if (!isClaimed(m.index)) claim(file, at, 'ciGates', Number(m[1]), ciGates);
+		// "摘要覆盖 N 个文件" / "The digest covers N files"
+		for (const m of line.matchAll(/摘要覆盖\s*(\d+)\s*个文件/g)) if (!isClaimed(m.index)) claim(file, at, 'digestFiles', Number(m[1]), digestFileCount);
+		for (const m of line.matchAll(/digest covers\s*(\d+)/g)) if (!isClaimed(m.index)) claim(file, at, 'digestFiles', Number(m[1]), digestFileCount);
 		for (const m of line.matchAll(/(\d+)\s*gates\b/g)) if (!isClaimed(m.index)) claim(file, at, 'ciGates', Number(m[1]), ciGates);
 		for (const m of line.matchAll(/门禁(?:本身)?是\s*(\d+)\s*项/g)) if (!isClaimed(m.index)) claim(file, at, 'ciGates', Number(m[1]), ciGates);
 
@@ -149,7 +161,7 @@ for (const file of ['README.md', 'README.en.md']) {
 		}
 		for (const m of line.matchAll(/(\d+)\s*of them/g)) if (!isClaimed(m.index)) claim(file, at, 'localSteps', Number(m[1]), localSteps);
 
-		// "跑 47 条断言 / 记录 13 组观测" and its English twin
+		// "跑 M 条断言 / 记录 N 组观测" and its English twin
 		for (const m of line.matchAll(/(\d+)\s*条断言/g)) if (!isClaimed(m.index)) claim(file, at, 'assertions', Number(m[1]), assertions);
 		for (const m of line.matchAll(/(\d+)\s*assertions?/g)) if (!isClaimed(m.index)) claim(file, at, 'assertions', Number(m[1]), assertions);
 		for (const m of line.matchAll(/(\d+)\s*组观测/g)) if (!isClaimed(m.index)) claim(file, at, 'groups', Number(m[1]), truth.groups);

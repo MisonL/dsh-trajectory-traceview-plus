@@ -9703,7 +9703,7 @@ panel text: Trace ViewUserStepToolCompactionerror⏮⇤◀…
 
 ### 13.69.9 探针跑不进 CI，于是"探针通过了"可以是关于一段不再存在的代码
 
-浏览器探针（48 组 / 314 条断言）跑不进 CI，这是**有意的**：`.github/workflows/check.yml`
+浏览器探针跑不进 CI，这是**有意的**：`.github/workflows/check.yml`
 末尾写着理由——需要真 Chrome over CDP，而一个时红时绿的浏览器 job 会训练人忽略红构建。
 
 代价在 2026-11-28 这一周具体地暴露了两次：
@@ -9725,6 +9725,10 @@ panel text: Trace ViewUserStepToolCompactionerror⏮⇤◀…
 
 `probe-receipt-check.mjs` 重算 `src/*.js` 的摘要并对比，不一致就红，并直接告诉你该跑哪条命令。
 它进了 `npm run check`（第 11 步）和 CI，所以 `prepublishOnly` 也覆盖到了。
+
+**数字一律不写在这一节里**：探针的组数与断言数由 `readme-numbers.mjs` 从
+`test/browser/probe*.js` 数出来并核对 README，这里再抄一遍就是第二个真相源，
+而第二个真相源一定会先腐化——本节初稿写的是当时的「48 组 / 314 条断言」，两天后就是错的。
 
 **它证明什么、不证明什么**（写在这里，因为这类守卫最容易变成"有它就安心"）：
 
@@ -10796,6 +10800,7 @@ boundary: false     ← 没有渲染失败卡
 | 31 | 搜索计数/回放推进没有守卫 | 验证过但没写断言 | 探针 23o / 23p（均做过变异验证） |
 | 32 | 详情面板打开 1 MB 消息 488 ms | 全文当 markdown 一次灌进 DOM | 折叠到 50k + 「显示全文」，探针 23q（变异 → 红） |
 | 33 | 折叠按钮的 `aria-expanded` 永远为 false | 按钮点完即消失，状态无从翻转 | 改成真 toggle + `aria-controls`，探针 23q（变异 → 红） |
+| 34 | 文档里写死探针数字，两天就过期 | 「48 组 / 314 条」写进 DESIGN 与脚本注释 | 删除 + `readme-numbers` 核对文件数（变异 → 红） |
 
 ### 13.82.9 夹具与官方契约的一处偏差：`callSchemas` 是 Map，不是对象
 

@@ -368,7 +368,7 @@ gh release create v0.11.11 --notes-file … # 11. 徽章读的是 Release，不�
 node scripts/release-status.mjs          # 12. 四处对齐了吗？（tag / Release / npm 元数据 / tarball）
 ```
 
-**改过 `src/`、夹具或任何一个探针文件，就必须重跑步骤 4.5**，否则步骤 5 会红：
+**改过 `src/`、夹具、任何一个探针文件，或两个驱动脚本之一，就必须重跑步骤 4.5**，否则步骤 5 会红：
 `probe-receipt-check` 拿 `test/browser/probe-receipt.json` 里的摘要和当前树对比，不一致就报
 `STALE — the probe inputs changed…`。摘要覆盖 15 个文件（`src/*.js`、`fixture.js`、
 五个 `probe*.js`、两个驱动脚本）——**包括断言本身**，否则"删掉一百条断言"也能让凭证保持绿色。这条守卫存在的原因很具体：浏览器探针

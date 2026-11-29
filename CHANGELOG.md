@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **「声明审计」第一轮：挖掉两处会自己腐化的数字，并给其中一处加了守卫。**
+  0.11.7 以来新增的文档里，"摘要覆盖 15 个文件"和"48 组 / 314 条断言"都是**写死的当前值**。
+  后者当时就过期了（已是 51 组 / 332 条）。数字只该有一个真相源：
+  - `DESIGN §13.69.9` 与 `probe-receipt-check.mjs` 注释里的具体数字直接删掉，改成说明
+    "数字由 `readme-numbers` 从探针文件数出来"
+  - README 的"摘要覆盖 15 个文件"改成由 `readme-numbers` 拿 `probeInputs().length` 核对
+    （变异：故意写 16 → 红）
+- **顺带第三次踩到 TDZ，而 Z1/Z2 只守 `src/`。** 把 `digestFileCount` 定义在了使用点旁边，
+  模块直接抛 `Cannot access 'digestFileCount' before initialization`。之前两次分别在
+  `probe-detail2.js`（`tick`）和 `probe-detail3.js`（`tick`）。同类错误在 `scripts/`
+  和 `test/` 里没有任何守卫。
+
 ## 0.11.11 — 折叠按钮的真 ARIA（2026-11-29）
 
 - **折叠按钮的 ARIA 语义是假的，已改成真正的 toggle。** 上一版那个「显示全文」按钮点完
