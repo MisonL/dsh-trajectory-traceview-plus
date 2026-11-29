@@ -123,23 +123,37 @@
 		const DETAIL_TEXT_MAX = 50000;
 
 		/** Long text rendered as markdown, with an explicit "show all" affordance. */
-		function FoldedMarkdown({ text, expandLabel, suffix }) {
+		function FoldedMarkdown({ text, expandLabel, collapseLabel, suffix }) {
 			const expandedState = (0, react.useState)(false);
 			const expanded = expandedState[0];
 			const setExpanded = expandedState[1];
 			const value = typeof text === "string" ? text : "";
 			const long = value.length > DETAIL_TEXT_MAX;
-			if (!long || expanded) return jsx(MarkdownText, { text: value }, long ? "mdAll" : "md");
+			if (!long) return jsx(MarkdownText, { text: value }, "md");
+			// A real TOGGLE, not a one-way reveal.
+			//
+			// The first version rendered a button labelled "show all" with a hard-coded
+			// `aria-expanded="false"`, and clicking it replaced the button with the full
+			// text. That is a lie in two ways: the attribute can never become true (the
+			// control disappears), and a screen-reader user is told a collapsible region
+			// exists that they can neither re-collapse nor locate, because nothing carries
+			// an id they could navigate to. Now the button stays, flips its label and its
+			// `aria-expanded`, and owns a labelled region — so every state it announces is
+			// a state that actually exists.
+			const regionId = "dstv_fold_" + String(value.length) + "_" + String(value.charCodeAt(0) || 0);
 			return jsxs("div", { children: [
-				jsx(MarkdownText, { text: value.slice(0, DETAIL_TEXT_MAX) }, "mdPart"),
+				jsx("div", { id: regionId, children: jsx(MarkdownText, { text: expanded ? value : value.slice(0, DETAIL_TEXT_MAX) }, expanded ? "mdAll" : "mdPart") }, "mdWrap"),
 				jsx("button", {
 					type: "button",
 					className: "dstv_foldBtn",
-					// The count is in the label so a screen-reader user knows how much is hidden
-					// before deciding to render it.
-					"aria-expanded": "false",
-					onClick: () => setExpanded(true),
-					children: `${expandLabel} (${value.length - DETAIL_TEXT_MAX} ${suffix})`
+					"aria-expanded": expanded ? "true" : "false",
+					"aria-controls": regionId,
+					onClick: () => setExpanded(!expanded),
+					// The hidden count is in the label so the reader knows the cost before
+					// opting in; after expanding, the label is the way back out.
+					children: expanded
+						? collapseLabel
+						: `${expandLabel} (${value.length - DETAIL_TEXT_MAX} ${suffix})`
 				}, "foldBtn")
 			] }, "foldWrap");
 		}
@@ -2052,7 +2066,7 @@
 					// Markdown too: users paste code blocks and lists just as often.
 					return jsxs("div", { className: "dstv_dBody", children: jsxs("div", { className: "dstv_dSection dstv_dSectionBody", children: [
 						jsx("span", { className: "dstv_dLabel", children: s.who }, "dLbl"),
-						jsx("div", { className: "dstv_dText dstv_dMarkdown", children: s.text !== "" ? jsx(FoldedMarkdown, { text: s.text, expandLabel: t("detail.showAll"), suffix: t("detail.chars") }, "uMd") : "…" }, "dTxt")
+						jsx("div", { className: "dstv_dText dstv_dMarkdown", children: s.text !== "" ? jsx(FoldedMarkdown, { text: s.text, expandLabel: t("detail.showAll"), collapseLabel: t("detail.collapse"), suffix: t("detail.chars") }, "uMd") : "…" }, "dTxt")
 					] }) });
 				}
 				if (s.kind === "step") {
@@ -2065,9 +2079,9 @@
 								jsx("span", { className: "dstv_dLabel", children: t("node.assistant") }, "aLbl"),
 								cell.thinking !== "" ? jsxs("details", { className: "dstv_det", open: false, children: [
 									jsx("summary", { children: [`💭 ${t("chip.thinking")}`, jsx("span", { className: "sub", children: String(cell.thinking.length) }, "aThLen")] }, "aThSum"),
-									jsx("div", { className: "inner", children: jsx("div", { className: "dstv_dText sec", children: jsx(FoldedMarkdown, { text: cell.thinking, expandLabel: t("detail.showAll"), suffix: t("detail.chars") }, "aThMd") }, "aThText") }, "aThInner")
+									jsx("div", { className: "inner", children: jsx("div", { className: "dstv_dText sec", children: jsx(FoldedMarkdown, { text: cell.thinking, expandLabel: t("detail.showAll"), collapseLabel: t("detail.collapse"), suffix: t("detail.chars") }, "aThMd") }, "aThText") }, "aThInner")
 								] }, `dth${cell.id}`) : null,
-								cell.text !== "" ? jsx("div", { className: "dstv_dText dstv_dMarkdown", children: jsx(FoldedMarkdown, { text: cell.text, expandLabel: t("detail.showAll"), suffix: t("detail.chars") }, "aMd") }, "aText") : null
+								cell.text !== "" ? jsx("div", { className: "dstv_dText dstv_dMarkdown", children: jsx(FoldedMarkdown, { text: cell.text, expandLabel: t("detail.showAll"), collapseLabel: t("detail.collapse"), suffix: t("detail.chars") }, "aMd") }, "aText") : null
 							] }, `da${cell.id}`);
 						}
 						if (cell.kind === "tool") {

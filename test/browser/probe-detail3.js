@@ -397,15 +397,36 @@
 				if (!/950000/.test(foldQ.textContent || "")) fail("the fold control must state how much is hidden, got " + JSON.stringify(foldQ.textContent));
 				const beforeLen = (document.querySelector(".dstv_root").textContent || "").length;
 				if (beforeLen > 200000) fail("the DOM still holds " + beforeLen + " characters before expanding");
+				// It must be a REAL toggle: the button stays, and every ARIA state it
+				// announces must exist. The first version replaced itself with the full
+				// text while carrying a hard-coded `aria-expanded="false"` — a state that
+				// could never become true, describing a region nothing pointed at.
+				const regionId = foldQ.getAttribute("aria-controls");
+				if (regionId === null || document.getElementById(regionId) === null) fail("the fold button does not point at the region it controls");
+				if (foldQ.getAttribute("aria-expanded") !== "false") fail("a collapsed fold must report aria-expanded=false, got " + JSON.stringify(foldQ.getAttribute("aria-expanded")));
 				foldQ.click();
+				let expandedBtn = null;
 				for (let i = 0; i < 240; i += 1) {
 					await new Promise((r) => requestAnimationFrame(r));
-					if (document.querySelector(".dstv_foldBtn") === null) break;
+					expandedBtn = document.querySelector(".dstv_foldBtn");
+					if (expandedBtn !== null && expandedBtn.getAttribute("aria-expanded") === "true") break;
 				}
+				if (expandedBtn === null || expandedBtn.getAttribute("aria-expanded") !== "true") fail("clicking the fold did not flip aria-expanded to true");
 				// Nothing may be LOST: after expanding, the whole body must be reachable.
 				const afterLen = (document.querySelector(".dstv_root").textContent || "").length;
 				if (afterLen < 1000000) fail("expanding did not bring the full body back (" + afterLen + " characters)");
-				info.bigDetail = { openMs, beforeLen, afterLen };
+				// And it must come back down, or the reader is stuck with the expensive DOM.
+				expandedBtn.click();
+				let collapsedBtn = null;
+				for (let i = 0; i < 240; i += 1) {
+					await new Promise((r) => requestAnimationFrame(r));
+					collapsedBtn = document.querySelector(".dstv_foldBtn");
+					if (collapsedBtn !== null && collapsedBtn.getAttribute("aria-expanded") === "false") break;
+				}
+				const backLen = (document.querySelector(".dstv_root").textContent || "").length;
+				if (collapsedBtn === null || collapsedBtn.getAttribute("aria-expanded") !== "false") fail("the fold did not collapse again");
+				else if (backLen > 200000) fail("collapsing left " + backLen + " characters in the DOM");
+				info.bigDetail = { openMs, beforeLen, afterLen, backLen };
 			}
 		}
 		window.__store.set(Object.assign({}, healthySnap));

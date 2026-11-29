@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **折叠按钮的 ARIA 语义是假的，已改成真正的 toggle。** 上一版那个「显示全文」按钮点完
+  就把自己换成全文，却硬编码了 `aria-expanded="false"`：那个状态永远变不成 true，
+  而屏幕阅读器用户被告知存在一个可折叠区域，却既收不回也导航不到（没有 `aria-controls`）。
+  现在按钮保留、`aria-expanded` 跟随状态翻转、`aria-controls` 指向真实区域，标签在
+  「显示全文（N 字符）」与「收起」之间切换。探针 23q 增加三条：`aria-controls` 必须解析
+  到元素、展开后 `aria-expanded` 变 true、再点必须收回且 DOM 回落；
+  变异（`aria-expanded` 恒 false）→ 红。
+
 ## 0.11.10 — 详情面板折叠（2026-11-29）
 
 - **详情面板打开一条 1 MB 消息要 0.5 秒——这次两全了。** 之前 README 把它写成明示取舍
