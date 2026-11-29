@@ -180,6 +180,11 @@
 			// printed the source, so users read "**0.9.13**" and "# heading" literally.
 			// Blocks below restore the visual hierarchy the transcript actually has.
 			".dstv_dMarkdown{white-space:normal}",
+			// The detail panel folds very long bodies (DETAIL_TEXT_MAX); this is the one
+			// control that brings the rest back, so it must be a real, focusable button.
+			".dstv_foldBtn{margin-top:8px;padding:4px 10px;font:inherit;font-size:11px;color:var(--dstv-accent);background:transparent;border:1px solid var(--dstv-border);border-radius:6px;cursor:pointer}",
+			".dstv_foldBtn:hover{background:var(--dstv-hover)}",
+			".dstv_foldBtn:focus-visible{outline:2px solid var(--dstv-accent);outline-offset:2px}",
 			// A caption + body card reads as a document section; without it the label and
 			// the prose collapse into one paragraph line.
 			".dstv_dSectionBody{gap:4px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:9px;background:var(--dsw-alias-bg-layer-2)}",

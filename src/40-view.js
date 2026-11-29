@@ -110,6 +110,40 @@
 				return p.text;
 			});
 		}
+		/**
+		 * How much of a message the detail panel renders before offering "show all".
+		 *
+		 * The panel deliberately does NOT truncate the DATA — copying, exporting and the
+		 * tooltip all still use the whole string. What it truncates is the DOM: a 1 MB
+		 * message was parsed as markdown and poured into a single text node, and opening
+		 * its detail panel measured 488 ms (1,000,042 characters of `textContent`).
+		 * 50,000 keeps the common case (long log dump, stack trace) intact and costs
+		 * ~30 ms; the button makes the rest one click away, so nothing is lost.
+		 */
+		const DETAIL_TEXT_MAX = 50000;
+
+		/** Long text rendered as markdown, with an explicit "show all" affordance. */
+		function FoldedMarkdown({ text, expandLabel, suffix }) {
+			const expandedState = (0, react.useState)(false);
+			const expanded = expandedState[0];
+			const setExpanded = expandedState[1];
+			const value = typeof text === "string" ? text : "";
+			const long = value.length > DETAIL_TEXT_MAX;
+			if (!long || expanded) return jsx(MarkdownText, { text: value }, long ? "mdAll" : "md");
+			return jsxs("div", { children: [
+				jsx(MarkdownText, { text: value.slice(0, DETAIL_TEXT_MAX) }, "mdPart"),
+				jsx("button", {
+					type: "button",
+					className: "dstv_foldBtn",
+					// The count is in the label so a screen-reader user knows how much is hidden
+					// before deciding to render it.
+					"aria-expanded": "false",
+					onClick: () => setExpanded(true),
+					children: `${expandLabel} (${value.length - DETAIL_TEXT_MAX} ${suffix})`
+				}, "foldBtn")
+			] }, "foldWrap");
+		}
+
 		function MarkdownText({ text }) {
 			const blocks = (0, react.useMemo)(() => mdBlocks(text), [text]);
 			const nodes = blocks.map((b, i) => {
@@ -2018,7 +2052,7 @@
 					// Markdown too: users paste code blocks and lists just as often.
 					return jsxs("div", { className: "dstv_dBody", children: jsxs("div", { className: "dstv_dSection dstv_dSectionBody", children: [
 						jsx("span", { className: "dstv_dLabel", children: s.who }, "dLbl"),
-						jsx("div", { className: "dstv_dText dstv_dMarkdown", children: s.text !== "" ? jsx(MarkdownText, { text: s.text }, "uMd") : "…" }, "dTxt")
+						jsx("div", { className: "dstv_dText dstv_dMarkdown", children: s.text !== "" ? jsx(FoldedMarkdown, { text: s.text, expandLabel: t("detail.showAll"), suffix: t("detail.chars") }, "uMd") : "…" }, "dTxt")
 					] }) });
 				}
 				if (s.kind === "step") {
@@ -2031,9 +2065,9 @@
 								jsx("span", { className: "dstv_dLabel", children: t("node.assistant") }, "aLbl"),
 								cell.thinking !== "" ? jsxs("details", { className: "dstv_det", open: false, children: [
 									jsx("summary", { children: [`💭 ${t("chip.thinking")}`, jsx("span", { className: "sub", children: String(cell.thinking.length) }, "aThLen")] }, "aThSum"),
-									jsx("div", { className: "inner", children: jsx("div", { className: "dstv_dText sec", children: jsx(MarkdownText, { text: cell.thinking }, "aThMd") }, "aThText") }, "aThInner")
+									jsx("div", { className: "inner", children: jsx("div", { className: "dstv_dText sec", children: jsx(FoldedMarkdown, { text: cell.thinking, expandLabel: t("detail.showAll"), suffix: t("detail.chars") }, "aThMd") }, "aThText") }, "aThInner")
 								] }, `dth${cell.id}`) : null,
-								cell.text !== "" ? jsx("div", { className: "dstv_dText dstv_dMarkdown", children: jsx(MarkdownText, { text: cell.text }, "aMd") }, "aText") : null
+								cell.text !== "" ? jsx("div", { className: "dstv_dText dstv_dMarkdown", children: jsx(FoldedMarkdown, { text: cell.text, expandLabel: t("detail.showAll"), suffix: t("detail.chars") }, "aMd") }, "aText") : null
 							] }, `da${cell.id}`);
 						}
 						if (cell.kind === "tool") {

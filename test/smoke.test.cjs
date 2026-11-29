@@ -4596,8 +4596,12 @@ if (!liveStep.cells.some((c) => c.kind === "assistant" && c.text.includes("正�
 		if (/\.innerHTML\s*=/.test(codeOnly)) throw new Error("MD1 markdown must never be assigned via innerHTML");
 		if (!/\.dstv_dMarkdown\{white-space:normal\}/.test(src)) throw new Error("MD1 the markdown container must not keep pre-wrap");
 		if (!/\.dstv_mdFence\{/.test(src) || !/\.dstv_mdTable\{/.test(src)) throw new Error("MD1 markdown block styles are required");
-		// The detail panel must render through the component, not the raw string.
-		if (!/jsx\(MarkdownText, \{ text: cell\.text \}/.test(src)) throw new Error("MD1 the detail panel must render Markdown");
+		// The detail panel must render through a component, not the raw string.
+		// `FoldedMarkdown` wraps `MarkdownText` and renders the first DETAIL_TEXT_MAX
+		// characters before offering "show all"; both are markdown, a raw string is not.
+		if (!/jsx\((?:Folded)?MarkdownText?, \{ text: cell\.text/.test(src) && !/jsx\(FoldedMarkdown, \{ text: cell\.text/.test(src)) {
+			throw new Error("MD1 the detail panel must render Markdown");
+		}
 		// `jsx(type, props, key)` takes the third argument as the KEY, not children.
 		// Passing the node list there renders an empty container that no shape assertion
 		// notices — it took a live measurement to catch. Pin the children prop instead.

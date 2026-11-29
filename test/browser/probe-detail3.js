@@ -364,5 +364,53 @@
 		await tick(250);
 	}
 
+	// 23q) opening the detail panel for a 1 MB message must not parse it all.
+	// The card was capped long ago (`CARD_TEXT_MAX`), but the DETAIL panel still handed the
+	// whole string to the markdown parser and into one text node: measured 488 ms and
+	// 1,000,042 characters of textContent just to click a station. The panel now renders
+	// DETAIL_TEXT_MAX characters and offers "show all"; nothing is truncated in the DATA,
+	// so copy/export still see every byte.
+	{
+		const baseQ = { requests: [], callSchemas: new Map(), runningCalls: [], partial: null };
+		const huge = "z".repeat(1000000);
+		window.__store.set(Object.assign({ eventNodes: [
+			{ kind: "user", seq: 1, time: 1000, turn: 1, content: [{ type: "text", text: "大消息" }] },
+			{ kind: "assistant", seq: 2, time: 2000, turn: 1, step: 1, messageId: "m1", blocks: [{ kind: "text", text: huge }] }
+		] }, baseQ));
+		await tick(900);
+		const optsQ = [...document.querySelectorAll("[role=option]")];
+		if (optsQ.length < 2) fail("the 1 MB fixture did not render two stations");
+		else {
+			const t0 = performance.now();
+			optsQ[1].click();
+			let foldQ = null;
+			for (let i = 0; i < 120; i += 1) {
+				await new Promise((r) => requestAnimationFrame(r));
+				foldQ = document.querySelector(".dstv_foldBtn");
+				if (foldQ !== null) break;
+			}
+			const openMs = Math.round(performance.now() - t0);
+			if (foldQ === null) fail("a 1 MB message has no fold control, so the whole string went into the DOM");
+			else {
+				// Generous: the unfixed version measured 421-488 ms, the fold lands ~20 ms.
+				if (openMs > 200) fail("opening a 1 MB detail panel took " + openMs + " ms; it must not parse the whole body");
+				if (!/950000/.test(foldQ.textContent || "")) fail("the fold control must state how much is hidden, got " + JSON.stringify(foldQ.textContent));
+				const beforeLen = (document.querySelector(".dstv_root").textContent || "").length;
+				if (beforeLen > 200000) fail("the DOM still holds " + beforeLen + " characters before expanding");
+				foldQ.click();
+				for (let i = 0; i < 240; i += 1) {
+					await new Promise((r) => requestAnimationFrame(r));
+					if (document.querySelector(".dstv_foldBtn") === null) break;
+				}
+				// Nothing may be LOST: after expanding, the whole body must be reachable.
+				const afterLen = (document.querySelector(".dstv_root").textContent || "").length;
+				if (afterLen < 1000000) fail("expanding did not bring the full body back (" + afterLen + " characters)");
+				info.bigDetail = { openMs, beforeLen, afterLen };
+			}
+		}
+		window.__store.set(Object.assign({}, healthySnap));
+		await tick(300);
+	}
+
 	return JSON.stringify({ failures, info });
 })()
