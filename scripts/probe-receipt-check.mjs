@@ -17,7 +17,13 @@
  *     2. `src/` moved on after the probe ran, and nothing anywhere said so.
  *
  *   `browser-check.mjs` now writes `test/browser/probe-receipt.json` on PASS, carrying a
- *   digest of `src/*.js`. This script recomputes the digest and fails on any mismatch.
+ *   digest of everything the probe actually verified — `src/`, the fixture, every probe
+ *   file and the two driver scripts (see `probe-digest.mjs`). This script recomputes that
+ *   digest and fails on any mismatch.
+ *
+ *   The digest deliberately covers the ASSERTIONS too. A receipt over `src/` alone stayed
+ *   green while someone deleted a hundred assertions — it recorded that "a probe passed",
+ *   not that "this probe passed".
  *
  * WHAT IT PROVES: the probe passed, on a tree whose src/ digest is this one.
  * WHAT IT DOES NOT PROVE: that the probe would still pass right now (only running it
@@ -28,26 +34,16 @@
  *   node scripts/probe-receipt-check.mjs            # fail on mismatch
  *   node scripts/probe-receipt-check.mjs --explain  # say what to run instead of failing
  */
-import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { digestProbeInputs } from './probe-digest.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const RECEIPT = join(ROOT, 'test', 'browser', 'probe-receipt.json');
 const explain = process.argv.includes('--explain');
 
-const digestOfSrc = () => {
-	const hash = createHash('sha256');
-	const dir = join(ROOT, 'src');
-	for (const f of readdirSync(dir).sort()) {
-		if (!f.endsWith('.js')) continue;
-		hash.update(f + '\u0000');
-		hash.update(readFileSync(join(dir, f)));
-		hash.update('\u0000');
-	}
-	return hash.digest('hex');
-};
+const digestOfSrc = () => digestProbeInputs(ROOT);
 
 if (!existsSync(RECEIPT)) {
 	console.error('probe-receipt: MISSING — the browser probe has never run against this tree.');
@@ -65,7 +61,8 @@ try {
 
 const actual = digestOfSrc();
 if (receipt.src_digest !== actual) {
-	console.error('probe-receipt: STALE — src/ changed after the probe last passed.');
+	console.error('probe-receipt: STALE — the probe inputs changed after the probe last passed.');
+	console.error('  (src/, the fixture, the probe files, or the driver scripts)');
 	console.error('  receipt: ' + String(receipt.src_digest).slice(0, 16) + '…  (' + String(receipt.ran_at) + ')');
 	console.error('  actual:  ' + actual.slice(0, 16) + '…');
 	console.error('  run: node scripts/browser-check.mjs');

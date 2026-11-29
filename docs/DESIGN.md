@@ -9728,9 +9728,25 @@ panel text: Trace ViewUserStepToolCompactionerror⏮⇤◀…
 
 **它证明什么、不证明什么**（写在这里，因为这类守卫最容易变成"有它就安心"）：
 
-- 证明：探针在某个 src/ 摘要上通过过，而那个摘要与当前的树相同。
+- 证明：探针在某个摘要上通过过，而那个摘要与当前的树相同。
 - 不证明：探针现在还会通过（只有真的跑才知道）。
 - 不证明：有人看过结果。凭证是机器写的，谁都能改文件——它是防遗忘，不是防伪造。
+
+**第一版凭证自己留了最该堵的那个洞。** 它只哈希 `src/*.js`，于是**把断言改弱完全
+不被发现**：删掉一百条断言，凭证照样绿——它记录的是"某个探针通过了"，不是"这个探针通过了"。
+而这个洞在写完之后立刻就被踩到：0.11.8 里我把 `probe-detail2/3.js` 改成自重建，凭证毫无反应。
+
+现在摘要的定义抽到 `scripts/probe-digest.mjs`，覆盖 15 个文件：`src/*.js`（被测代码）、
+`test/browser/fixture.js`（宿主桩——夹具错了就什么都没测）、五个 `probe*.js`（断言本身）、
+以及 `browser-check.mjs` / `browser-harness.mjs`（驱动）。两边都 import 同一个函数：
+分开算会漂移，而漂移看起来**恰好**像"凭证过期"——对一个专门保证"证据与树相符"的守卫来说，
+这是最糟的失败形态。
+
+刻意**不**纳入：`probe-receipt-check.mjs` 自己（改个错误文案就得重跑探针，荒唐），
+以及其余门禁脚本（它们校验的是探针的**输出**，且各自有门禁）。
+
+验证：往 `probe-detail3.js` 末尾追加一个空行 → `STALE — the probe inputs changed…`；
+恢复 → OK。改 `probe-receipt-check.mjs` 的文案 → 仍然 OK（符合预期）。
 
 首次接入时做过的验证：给 `src/00-locale.js` 追加一个换行 → `probe-receipt-check` 退出码 1，
 打印 `STALE — src/ changed after the probe last passed`；恢复后退出码 0。

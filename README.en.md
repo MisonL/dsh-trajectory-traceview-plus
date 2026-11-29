@@ -341,9 +341,11 @@ node scripts/release-status.mjs          # 12. do all four agree? (tag / Release
 ```
 
 **Touch `src/` and you must rerun step 4.5**, or the receipt gate goes red:
-`probe-receipt-check` compares the source digest inside `test/browser/probe-receipt.json`
-against the current `src/` and fails with `STALE — src/ changed after the probe last
-passed`. The reason is concrete: the browser probe cannot run in CI (it needs a real
+`probe-receipt-check` compares the digest inside `test/browser/probe-receipt.json` against
+the current tree and fails with `STALE — the probe inputs changed…`. The digest covers 15
+files (`src/*.js`, `fixture.js`, the five `probe*.js`, two driver scripts) — **including
+the assertions**, since a src-only digest stayed green while someone deleted a hundred of
+them. The reason is concrete: the browser probe cannot run in CI (it needs a real
 Chrome), so "the probe passed" is one step away from being a claim about code that no
 longer exists. It proves the probe passed **once, against this exact src/**; it does not
 prove the probe would pass now, and it does not prove anyone read the result. It fills a

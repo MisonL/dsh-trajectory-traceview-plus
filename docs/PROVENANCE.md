@@ -39,6 +39,7 @@
 - `scripts/guard-check.mjs`
 - `scripts/harness-stamp.mjs`
 - `scripts/path-leak-check.mjs`
+- `scripts/probe-digest.mjs`
 - `scripts/probe-receipt-check.mjs`
 - `scripts/provenance.mjs`
 - `scripts/readme-numbers.mjs`

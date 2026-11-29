@@ -11,7 +11,7 @@
  * suite: the smoke suite must stay runnable without a browser.
  */
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { digestProbeInputs } from "./probe-digest.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -116,12 +116,12 @@ if (parsed.failures.length === 0) {
 	//   - a stale probe run was used to justify a commit while src/ had moved on.
 	// `npm run check` (and therefore `prepublishOnly`) now refuses to be green unless
 	// this receipt matches a digest of src/. It is not proof; it is the missing signal.
-	const srcDigest = createHash("sha256");
-	for (const f of fs.readdirSync(path.join(root, "src")).sort()) {
-		if (f.endsWith(".js")) srcDigest.update(f + "\u0000" + fs.readFileSync(path.join(root, "src", f)) + "\u0000");
-	}
+	// Covers src/ AND the test files themselves (see scripts/probe-digest.mjs). The
+	// src-only version left the worst hole open: weakening an assertion changed nothing,
+	// so deleting 100 of them kept this receipt green.
+	const srcDigest = digestProbeInputs(root);
 	const receipt = {
-		src_digest: srcDigest.digest("hex"),
+		src_digest: srcDigest,
 		groups,
 		ran_at: new Date().toISOString()
 	};
