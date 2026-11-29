@@ -9701,6 +9701,53 @@ panel text: Trace ViewUserStepToolCompactionerror⏮⇤◀…
 3. 扫 UI 文案必须区分 **chrome 与 data**。站点标签里嵌着会话原文，那不是缺陷。
 
 
+### 13.69.8 两条一直标着"未验证"的疑问，结案（2026-11-29）
+
+这两条在之前的清单里挂了很久，每次都被读作"可能是问题"。查完了：都不是问题，理由如下。
+
+**① `eventLocations` 为什么不消费。**
+
+`TrajectorySnapshot.eventLocations: ReadonlyMap<seq, ConversationLocation>` 里，
+`ConversationLocation` 有四种：
+
+```ts
+| { kind: 'session' }
+| { kind: 'turn';  turn: TurnLocation }
+| { kind: 'step';  turn: TurnLocation; step: StepLocation }
+| { kind: 'unresolved' }
+```
+
+关键是最后那个 `unresolved`——**引擎自己会承认"我不知道这个事件属于哪一轮"**，而插件
+对缺 `turn`/`step` 的节点用的是"按 `seq` 落进相邻轮次"。看上去后者在猜，但实测下来它是
+**更好的**时间线行为：`seq` 就是事件在会话里的位置，一个没有归属的 hook 事件出现在它
+发生的时间点（前一轮末尾）正是读者要的。反过来，把 `unresolved` 的事件单独堆成一个
+"未归属"分组，会把它从时间线里抽出来，读者反而看不到"这件事发生在第二轮用户消息之前"。
+
+证据：构造 `{ kind: "unknown", seq: 15 }` 夹在两轮（seq 10-11 与 20-21）之间，
+站点顺序为 `user → step → unknown → user → step`，落在前一轮末尾。
+
+**结论：不消费 `eventLocations`。** 不是遗漏，是这个字段不提供插件做不到的信息。
+
+**② 搜索在长轨迹下到底慢不慢。**
+
+浏览器实测（真实 DOM，非纯函数）：
+
+| 场景 | 首次输入 | 后续按键 |
+|---|---|---|
+| 200 站点 | 408 ms | 18–44 ms |
+| 1000 站点 | 2322 ms | 34–178 ms |
+| 61 站点含一条 1.2 MB 消息 | 59 ms | 31–186 ms |
+
+两个结论：
+- `stationHay` **已经**在首次搜索时把拼好的 hay 写回 station（`station.hay = hay`），
+  所以后续按键不必重新拼装——这也是"后续按键比首次快一个数量级"的原因。
+- 慢的是**匹配集合突变时的重绘**（`alpha b` 从大量命中变少量命中 = 数百个卡片的
+  opacity/outline 同时变化），不是搜索本身。要根治只能上虚拟滚动，
+  而 200 站点（典型会话规模）稳态 18–44 ms 已经流畅。
+
+**结论：不改。** 记录在这里，是为了下次有人觉得"搜索好像有点卡"时，
+能直接看到瓶颈在重绘而不是匹配算法，不用重新测一遍。
+
 ### 13.69.9 探针跑不进 CI，于是"探针通过了"可以是关于一段不再存在的代码
 
 浏览器探针跑不进 CI，这是**有意的**：`.github/workflows/check.yml`
@@ -10802,6 +10849,7 @@ boundary: false     ← 没有渲染失败卡
 | 33 | 折叠按钮的 `aria-expanded` 永远为 false | 按钮点完即消失，状态无从翻转 | 改成真 toggle + `aria-controls`，探针 23q（变异 → 红） |
 | 34 | 文档里写死探针数字，两天就过期 | 「48 组 / 314 条」写进 DESIGN 与脚本注释 | 删除 + `readme-numbers` 核对文件数（变异 → 红） |
 | 35 | 探针组留脏，报错指向受害者 | 每段共享一个 store，无结束态检查 | 四段各自检查 `__h.seed()`（变异 → 两条同时红） |
+| — | `eventLocations` 未消费 / 搜索是否慢（长期挂账） | 一直没有结论 | 实测结案，见 §13.69.8（都不是问题） |
 
 ### 13.82.9 夹具与官方契约的一处偏差：`callSchemas` 是 Map，不是对象
 
