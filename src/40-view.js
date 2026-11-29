@@ -158,6 +158,42 @@
 			] }, "foldWrap");
 		}
 
+		/**
+		 * The `<pre>` twin of {@link FoldedMarkdown}.
+		 *
+		 * Tool results are the LARGEST bodies this panel renders, and they were the one
+		 * path that never got folded: a 1 MB result was handed to one text node with the
+		 * section already `open: true`, so merely selecting that station put 1,000,047
+		 * characters in the DOM (measured) — the same cost the Markdown path was just
+		 * fixed for. A code block cannot hand text to the Markdown renderer, so it gets
+		 * the same contract with a `<pre>` body instead: first DETAIL_TEXT_MAX characters,
+		 * one toggle that states how much is hidden, and the FULL string still available
+		 * to the copy button (which receives `value`, not the truncated slice).
+		 */
+		function FoldedPre({ text, expandLabel, collapseLabel, suffix, emptyLabel }) {
+			const expandedState = (0, react.useState)(false);
+			const expanded = expandedState[0];
+			const setExpanded = expandedState[1];
+			const value = typeof text === "string" ? text : "";
+			if (value === "") return jsx("div", { className: "dstv_code", children: emptyLabel }, "preEmpty");
+			const long = value.length > DETAIL_TEXT_MAX;
+			if (!long) return jsx("div", { className: "dstv_code", children: value }, "preShort");
+			const regionId = (0, react.useId)();
+			return jsxs("div", { children: [
+				jsx("div", { className: "dstv_code", id: regionId, children: expanded ? value : value.slice(0, DETAIL_TEXT_MAX) }, "preBody"),
+				jsx("button", {
+					type: "button",
+					className: "dstv_foldBtn",
+					"aria-expanded": expanded ? "true" : "false",
+					"aria-controls": regionId,
+					onClick: () => setExpanded(!expanded),
+					children: expanded
+						? collapseLabel
+						: `${expandLabel} (${value.length - DETAIL_TEXT_MAX} ${suffix})`
+				}, "preFold")
+			] }, "preWrap");
+		}
+
 		function MarkdownText({ text }) {
 			const blocks = (0, react.useMemo)(() => mdBlocks(text), [text]);
 			const nodes = blocks.map((b, i) => {
@@ -196,7 +232,7 @@
 			return jsx("div", { className: "dstv_md", children: nodes }, "mdRoot");
 		}
 		/** Small inline copy button with transient feedback. */
-		function CopyBtn({ text, label, okLabel, failLabel }) {
+		function CopyBtn({ text, getText, label, okLabel, failLabel }) {
 			// Three states, not two. A failed copy used to return silently: the button
 			// never changed, so the click looked ignored and the user pasted whatever was
 			// in the clipboard from before. `navigator.clipboard` is unavailable on plain
@@ -210,7 +246,11 @@
 			// exactly the confusion this three-state feedback exists to prevent.
 			const resetRef = (0, react.useRef)(null);
 			const doCopy = () => {
-				copyText(text, (ok) => {
+				// `getText` exists for payloads that are expensive to materialize and are
+				// only ever needed on click. The request tab used to serialize the whole
+				// request — three times, untruncated — during EVERY render, including each
+				// 120 ms streaming tick, to feed three buttons nobody had pressed.
+				copyText(typeof getText === "function" ? getText() : text, (ok) => {
 					setCopyState(ok ? "ok" : "fail");
 					if (resetRef.current !== null) clearTimeout(resetRef.current);
 					resetRef.current = setTimeout(() => { resetRef.current = null; setCopyState("idle"); }, 1400);
@@ -2114,7 +2154,13 @@
 											jsx("span", { className: `dstv_dLabel${cell.isError ? " err" : ""}`, style: { margin: 0 }, children: cell.isError && cell.errorName != null ? `✗ ${cell.errorName}` : t("detail.result") }, "tResLbl"),
 											jsx(CopyBtn, { text: cell.resultText, label: t("detail.copy"), okLabel: t("detail.copied"), failLabel: t("anchor.copyFailed") }, "tResCopy")
 										] }, "tResHead"),
-										jsx("div", { className: "dstv_code", children: cell.resultText !== "" ? cell.resultText : t("detail.noResult") }, "tResCode")
+										jsx(FoldedPre, {
+											text: cell.resultText,
+											expandLabel: t("detail.showAll"),
+											collapseLabel: t("detail.collapse"),
+											suffix: t("detail.chars"),
+											emptyLabel: t("detail.noResult")
+										}, "tResCode")
 									] }, "tResInner")
 								] }, `dr${cell.id}`) : null,
 								cell.resultText === "" && !cell.isError && !cell.running ? jsx("span", { className: "dstv_dLabel sec", children: t("detail.noResult") }, "tNoRes") : null,
@@ -2250,9 +2296,11 @@
 				// descriptor) therefore blanked the whole request tab instead of showing one
 				// field as unrepresentable. `safeJsonPreview` already solves this everywhere
 				// else; the request tab was the only place that called JSON directly.
-				const payloadJson = safeJsonPreview(payload, Number.MAX_SAFE_INTEGER, 2);
-				const sysToolsJson = safeJsonPreview(tools.map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })), Number.MAX_SAFE_INTEGER, 2);
-				const sysJson = safeJsonPreview({ system: systemText, tools: tools.map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })) }, Number.MAX_SAFE_INTEGER, 2);
+				// Built lazily: see CopyBtn's `getText`. These three strings are only read on
+				// click, and `sysJson`/`sysToolsJson` are subsets of `payloadJson` anyway.
+				const payloadJsonOf = () => safeJsonPreview(payload, Number.MAX_SAFE_INTEGER, 2);
+				const sysToolsJsonOf = () => safeJsonPreview(tools.map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })), Number.MAX_SAFE_INTEGER, 2);
+				const sysJsonOf = () => safeJsonPreview({ system: systemText, tools: tools.map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })) }, Number.MAX_SAFE_INTEGER, 2);
 
 				return jsxs("div", { className: "dstv_dBody", children: [
 					// config + lifecycle chips
@@ -2308,7 +2356,7 @@
 							jsx("span", { className: "sub", children: `${fmtInt(systemText.length)} ${t("detail.chars")}` }, "spLen"),
 							savedPrompt !== null ? jsx("span", { className: "sub", children: t("detail.systemOutside").replace("{seq}", String(savedPrompt.seq)) }, "spOut") : null,
 							jsx("span", { className: "grow" }, "spGrow"),
-							jsx(CopyBtn, { text: sysJson, label: t("detail.copy"), okLabel: t("detail.copied"), failLabel: t("anchor.copyFailed") }, "spCopy")
+							jsx(CopyBtn, { getText: () => sysJsonOf(), label: t("detail.copy"), okLabel: t("detail.copied"), failLabel: t("anchor.copyFailed") }, "spCopy")
 						] }, "spSecHead"),
 						jsxs("details", { className: "dstv_det", open: false, children: [
 							jsx("summary", { children: [t("detail.systemPrompt")] }, "spSum"),
@@ -2324,7 +2372,7 @@
 							// Must match `sysJson` above, which already uses the safe serializer:
 							// the copy button would otherwise throw on the same descriptor that
 							// renders fine, and the throw happens during render, not on click.
-							jsx(CopyBtn, { text: sysToolsJson, label: t("detail.copy"), okLabel: t("detail.copied"), failLabel: t("anchor.copyFailed") }, "tcCopy")
+							jsx(CopyBtn, { getText: () => sysToolsJsonOf(), label: t("detail.copy"), okLabel: t("detail.copied"), failLabel: t("anchor.copyFailed") }, "tcCopy")
 						] }, "tcSecHead"),
 						jsxs("details", { className: "dstv_det", open: false, children: [
 							jsx("summary", { children: [`${t("detail.toolsCatalog")} (${tools.length})`] }, "tcSum"),
@@ -2352,7 +2400,7 @@
 							jsx("span", { children: `💬 ${t("detail.messages")}` }, "mHead"),
 							jsx("span", { className: "sub", children: `${messages.length} ${t("detail.msgCount")}` }, "mLen"),
 							jsx("span", { className: "grow" }, "mGrow"),
-							jsx(CopyBtn, { text: payloadJson, label: t("detail.copy"), okLabel: t("detail.copied"), failLabel: t("anchor.copyFailed") }, "mCopy")
+							jsx(CopyBtn, { getText: () => payloadJsonOf(), label: t("detail.copy"), okLabel: t("detail.copied"), failLabel: t("anchor.copyFailed") }, "mCopy")
 						] }, "mSecHead"),
 						jsxs("span", { className: "dstv_dLabel sec", children: [
 							t("detail.requestApprox"),

@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+### 24 路外部审查（12 个 DSH subagent + 12 个 Orca codex worker）
+
+发现按「真的 / 假的」分开记，因为**审查者也误判**——第一条 high 就是错的。
+
+**已修（每条都有变异验证）：**
+
+- **单步复盘包的正文没走 `proseSafe`**（high）。`buildStepMarkdown` 把重建的消息正文裸写进
+  Markdown，而同一个函数里助手正文走的是 `proseSafe`，整轨迹导出也走。一条未闭合的
+  ``` 就把文件后半部分全吞进代码块。→ 断言 FENCE2（变异 → 红）。
+- **缩进的 `~~~` 围栏没被转义**（high）。`proseSafe` 的波浪线规则只锚定列 0，而 GFM 允许
+  1–3 个前导空格——而本文件自己的围栏解析器（`mdBlocks`）一直接受缩进。→ 同一条 FENCE2。
+- **详情面板的工具结果完全没折叠**（high）。Markdown 那条路 0.11.10 修过（1 MB：488 ms →
+  19 ms），但工具结果——面板里最大的一类正文——仍然一次性灌进 DOM，而且结果区默认
+  `open: true`。实测选中该站点后面板 `textContent` = **1,000,047** 字符。新增 `FoldedPre`
+  （与 `FoldedMarkdown` 同一套契约，`<pre>` 版本），复制仍拿全文：**1,000,047 → 50,063**。
+  → 探针 23r（变异 → 红）。
+- **请求页每次渲染把整个请求序列化 3 遍**（high）。`safeJsonPreview(payload, MAX_SAFE_INTEGER, 2)`
+  在渲染期无条件执行，`sysJson`/`sysToolsJson` 还是它的子集，而三者只喂给复制按钮。
+  `CopyBtn` 新增 `getText`，序列化挪到点击时。
+
+**证伪（记录理由，免得下一个人再查一遍）：**
+
+- **「压缩事件永远不会成为站点」**（reported as high）。审查者说真实宿主只把 compaction 放进
+  `snap.requests`、从不产生 `kind:"compaction"` 节点。**不成立**：本机 dsh 0.2.2-rc.5 的
+  `dsh-client-ui-trajectory/lib/client.js` 里有 `trajectoryNode(context, request.startSeq,
+  {kind:`compaction`, request})`。它给出的两个"证据"（`shadowedItemCount`、`summaryEventSeq`
+  出现 0 次）确实为 0，但那是别的实现细节，不构成"不产生节点"的证明。
+
+**已知未修（记在这里，不假装解决了）：**
+
+- **检索态下 hay 缓存被每次 fold 作废**：`station.hay` 挂在 station 对象上，而 fold 每次新建
+  station 对象，所以「流式 + 有检索词」时每 120 ms 全窗口重算一遍。修法要引入跨 fold 的
+  索引（`Map<stationId, {sig, hay}>` + 窗口裁剪），改动面比这一轮的其余条目大，留待单独做。
+
 ## 0.11.14 — 两条疑问结案（2026-11-29）
 
 - **两条一直标着"未验证"的疑问，结案了（结论：都不是问题，有证据）。**

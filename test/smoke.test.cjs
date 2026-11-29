@@ -1662,6 +1662,28 @@ if (!liveStep.cells.some((c) => c.kind === "assistant" && c.text.includes("正�
 		if (!md.includes("REAL_RESULT")) throw new Error("EXPORT1 the tool result was swallowed by an unescaped fence");
 	}
 
+	// ── FENCE2: EVERY free-text path into Markdown must be escaped, not just the ones
+	// that happened to be fixed first. Two were still raw, and both let ONE stray fence
+	// swallow the rest of the file: the per-step pack's rebuilt message bodies, and a
+	// `~~~` fence indented by 1-3 spaces (GFM allows the indent; proseSafe anchored at
+	// column 0 only — while this file's own fence PARSER already accepted the indent).
+	{
+		const step = deriveTraceTree({
+			eventNodes: [
+				{ kind: "user", seq: 10, time: 1000, turn: 1, content: [{ type: "text", text: "q" }] },
+				{ kind: "assistant", seq: 11, time: 2000, turn: 1, step: 1, messageId: "m1", blocks: [{ kind: "text", text: "done" }] }
+			], requests: [], callSchemas: new Map(), runningCalls: [], partial: null
+		}, t).stations.filter((x) => x.kind === "step")[0];
+		const pack = buildStepMarkdown(step, [{ role: "user", text: "需求：\n```\n未闭合" }], false, t);
+		const fences = (pack.match(/```/g) || []).length;
+		if (fences % 2 !== 0) throw new Error("FENCE2 the per-step pack contains an ODD number of ``` (" + fences + ") — one unclosed fence from a message body swallows the rest of the file");
+		const trace = buildTraceMarkdown(deriveTraceTree({
+			eventNodes: [{ kind: "user", seq: 10, time: 1000, turn: 1, content: [{ type: "text", text: "示例：\n\n   ~~~\ncode\n\n重点" }] }],
+			requests: [], callSchemas: new Map(), runningCalls: [], partial: null
+		}, t), t);
+		if (/\n {1,3}~~~/.test(trace)) throw new Error("FENCE2 an indented ~~~ fence survived into the export and will swallow everything after it");
+	}
+
 	// ── EXPORTKPI1: the export header must carry every number the KPI strip shows ──
 	// The strip has five: turns / steps / tools / error steps / total tool time. The
 	// export header carried four — a reader pasting it into a bug report lost exactly the

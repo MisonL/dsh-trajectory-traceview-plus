@@ -450,5 +450,50 @@
 		if ((endNow.partial ?? null) !== null) fail("this half left a streaming partial behind");
 	}
 
+	// 23r) tool results must be folded exactly like message bodies.
+	// The Markdown path was fixed first (1 MB message: 488 ms → 19 ms), but the tool
+	// result — the LARGEST body this panel renders — still went to one text node with
+	// the section already `open: true`. Measured before the fix: selecting that station
+	// put 1,000,047 characters in the panel. It is the same bug in the branch next door;
+	// this is the assertion that keeps the two branches honest together.
+	{
+		const big = "R".repeat(1000000);
+		window.__store.set({ eventNodes: [
+			{ kind: "user", seq: 1, time: 1000, turn: 1, content: [{ type: "text", text: "跑" }] },
+			{ kind: "assistant", seq: 2, time: 2000, turn: 1, step: 1, messageId: "m1", blocks: [{ kind: "tool-call", callId: "c1", name: "bash", argsRaw: "{}" }] },
+			{ kind: "tool-result", seq: 3, time: 3000, turn: 1, step: 1, callId: "c1", call: { name: "bash", argsRaw: "{}" }, callTime: 2000, content: [{ type: "text", text: big }] }
+		], requests: [], callSchemas: new Map([["c1", { name: "bash", parameters: {} }]]), runningCalls: [], partial: null });
+		await tick(1200);
+		const optsR = [...document.querySelectorAll("[role=option]")];
+		const stepR = optsR.find((o) => /步/.test(o.getAttribute("aria-label") || "")) || optsR[1];
+		if (stepR === void 0) fail("the big tool-result fixture did not render a step station");
+		else {
+			stepR.click();
+			let foldR = null;
+			for (let i = 0; i < 240; i += 1) {
+				await new Promise((r) => requestAnimationFrame(r));
+				foldR = document.querySelector(".dstv_foldBtn");
+				if (foldR !== null) break;
+			}
+			if (foldR === null) fail("a 1 MB TOOL RESULT has no fold control, so the whole result went into the DOM");
+			else {
+				const bodyLen = (document.querySelector(".dstv_dBody").textContent || "").length;
+				if (bodyLen > 200000) fail("the detail panel holds " + bodyLen + " characters with the result collapsed");
+				if (!/950000/.test(foldR.textContent || "")) fail("the fold control must state how much is hidden, got " + JSON.stringify(foldR.textContent));
+				if (foldR.getAttribute("aria-expanded") !== "false") fail("a collapsed tool result must report aria-expanded=false");
+				foldR.click();
+				for (let i = 0; i < 240; i += 1) {
+					await new Promise((r) => requestAnimationFrame(r));
+					if (document.querySelector(".dstv_dBody").textContent.length > 1000000) break;
+				}
+				const expandedLen = (document.querySelector(".dstv_dBody").textContent || "").length;
+				if (expandedLen < 1000000) fail("expanding did not bring the full tool result back (" + expandedLen + ")");
+				info.toolFold = { bodyLen, expandedLen };
+			}
+		}
+		window.__h.reset();
+		await tick(300);
+	}
+
 	return JSON.stringify({ failures, info });
 })()
