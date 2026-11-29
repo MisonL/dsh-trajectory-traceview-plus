@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.14 — 两条疑问结案（2026-11-29）
 
 - **两条一直标着"未验证"的疑问，结案了（结论：都不是问题，有证据）。**
   - `eventLocations` 不消费：`ConversationLocation` 有 `unresolved` 分支，引擎会承认
