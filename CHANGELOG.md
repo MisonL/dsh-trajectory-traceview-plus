@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.15 — 24 路外部审查（2026-11-29）
 
 ### 24 路外部审查（12 个 DSH subagent + 12 个 Orca codex worker）
 
