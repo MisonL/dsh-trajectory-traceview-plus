@@ -522,5 +522,49 @@
 		await tick(300);
 	}
 
+	// 23t) focus must not fall to <body> when a re-render removes the focused node.
+	// The detail body is re-keyed on the active station, and the tab row disappears when
+	// the next station has no request. Either way the focused element is REMOVED, focus
+	// drops to <body>, and every documented shortcut silently stops working — the keydown
+	// no longer reaches the panel root. Measured with the guard disabled: focus became
+	// `body` and ArrowRight did nothing at all.
+	{
+		window.__h.reset();
+		await tick(400);
+		const optsT = () => [...document.querySelectorAll("[role=option]")];
+		const selT = () => optsT().map((o) => o.getAttribute("aria-selected")).indexOf("true");
+		// Find a step station whose PRECEDING station is a user message: the tab row then
+		// vanishes on ArrowLeft, which is exactly the case that dropped focus.
+		let targetT = -1;
+		for (let i = 1; i < optsT().length; i += 1) {
+			if (/步/.test(optsT()[i].getAttribute("aria-label") || "") && /用户/.test(optsT()[i - 1].getAttribute("aria-label") || "")) { targetT = i; break; }
+		}
+		if (targetT < 0) fail("the fixture has no step station preceded by a user station");
+		else {
+			optsT()[targetT].click();
+			await tick(600);
+			const tabT = document.querySelector(".dstv_tab");
+			if (tabT === null) fail("the step station rendered no tab button, so this case cannot be exercised");
+			else {
+				tabT.focus();
+				tabT.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+				await tick(700);
+				const rootT = document.querySelector(".dstv_root");
+				if (document.activeElement === document.body) fail("focus fell to <body> after the tab row unmounted");
+				else if (rootT === null || !rootT.contains(document.activeElement)) fail("focus left the panel after the tab row unmounted");
+				else {
+					// And the shortcuts must still work from the restored focus.
+					const beforeT = selT();
+					document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+					await tick(500);
+					if (selT() === beforeT) fail("shortcuts stopped working after the focus restore (selection stayed at " + beforeT + ")");
+					info.focusGuard = { restored: String(document.activeElement.className || "").split(" ")[0], before: beforeT, after: selT() };
+				}
+			}
+		}
+		window.__h.reset();
+		await tick(300);
+	}
+
 	return JSON.stringify({ failures, info });
 })()

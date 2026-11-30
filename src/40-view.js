@@ -377,6 +377,20 @@
 				sigCacheRef.current.sigs = [];
 			}
 			const searchRef = (0, react.useRef)(null);
+			/**
+			 * Focus guard.
+			 *
+			 * The detail panel is re-keyed on the active station (`dBodySafe:<id>:<tab>`), and
+			 * the tab row unmounts entirely when the new station has no request. Either way the
+			 * element the user had focused is REMOVED, the browser drops focus to <body>, and
+			 * every shortcut this view documents stops working — the keydown no longer reaches
+			 * the panel root. Measured: focus a `.dstv_tab`, press ArrowLeft onto a user
+			 * station, then ArrowLeft/Home do nothing at all.
+			 *
+			 * Set in the root keydown BEFORE the render that may remove the focused node;
+			 * consumed by the layout effect below, which only acts if focus actually fell out.
+			 */
+			const focusWasInPanelRef = (0, react.useRef)(false);
 			const initDone = (0, react.useRef)(false);
 			// Which session this panel is showing. The host reuses one component instance
 			// across conversation switches, so every piece of local UI state below (replay
@@ -1193,7 +1207,28 @@
 				handlersRef.current.seek = seek;
 				handlersRef.current.keyDown = stationOnKeyDown;
 			});
+			// Restore focus after a re-render removed the focused subtree. Only when the key
+			// handler saw focus inside the panel (see `focusWasInPanelRef`) AND it actually
+			// landed on <body> — never steal focus from the search box or from outside the
+			// view. `R` is the live selection index, so the card is the one the reader just
+			// navigated to. The class check covers the tab row and the copy/fold buttons in
+			// the detail body; anything else inside the panel keeps its own focus.
+			(0, react.useLayoutEffect)(() => {
+				if (!focusWasInPanelRef.current) return;
+				focusWasInPanelRef.current = false;
+				if (document.activeElement !== document.body) return;
+				const sc = scrollerRef.current;
+				if (sc === null) return;
+				const el = sc.querySelector(`[data-station-idx="${String(R - 1)}"]`);
+				if (el !== null && typeof el.focus === "function") {
+					try { el.focus({ preventScroll: true }); } catch { el.focus(); }
+				}
+			}, [R, activeStation !== void 0 ? activeStation.id : null]);
 			const onKeyDown = (ev) => {
+				// Remember whether the key came from inside the panel; the render it triggers
+				// may unmount that node (tab row, re-keyed detail body) and drop focus to body.
+				focusWasInPanelRef.current = ev.target instanceof Element
+					&& !!ev.target.closest(".dstv_detail");
 				const k = ev.key;
 				// Browser and OS shortcuts must win. The panel root is focusable
 				// (`tabIndex: 0`), so once the user clicks anywhere inside it these keys
