@@ -617,5 +617,31 @@
 		await tick(300);
 	}
 
+	// 23v) a retry station must not print contract enums in a localised UI.
+	// `retryState` is 'scheduled' | 'started' | 'cancelled', and the counter/code chips
+	// were literal English ("retry #3/5", "code: rate_limit") — in a Chinese panel the
+	// only localised part was the station's own name.
+	{
+		window.__store.set({ eventNodes: [
+			{ kind: "user", seq: 1, time: 1000, turn: 1, content: [{ type: "text", text: "q" }] },
+			{ kind: "model-retry", seq: 4, time: 4000, turn: 1, step: 1, provider: "p", retry: 3, maxRetries: 5, mode: "normal", retryState: "scheduled", failure: { name: "E", code: "rate_limit", message: "m" } }
+		], requests: [], callSchemas: new Map(), runningCalls: [], partial: null });
+		await tick(700);
+		const rv = [...document.querySelectorAll("[role=option]")].find((o) => /重试/.test(o.getAttribute("aria-label") || ""));
+		if (rv === void 0) fail("the retry fixture produced no station");
+		else {
+			rv.click();
+			await tick(400);
+			const zhText = (document.querySelector(".dstv_dBody") || { textContent: "" }).textContent || "";
+			if (/scheduled|started|cancelled/.test(zhText)) fail("the Chinese retry panel prints a raw retryState enum: " + JSON.stringify(zhText.slice(0, 120)));
+			if (!/第 3 次重试/.test(zhText)) fail("the Chinese retry panel does not localise the retry counter: " + JSON.stringify(zhText.slice(0, 120)));
+			if (!/错误码/.test(zhText)) fail("the Chinese retry panel does not localise the error code chip: " + JSON.stringify(zhText.slice(0, 120)));
+			info.retryI18n = zhText.slice(0, 60);
+		}
+		window.__h.reset();
+		await tick(250);
+	}
+
+
 	return JSON.stringify({ failures, info });
 })()

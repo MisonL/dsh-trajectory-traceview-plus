@@ -2536,9 +2536,15 @@
 				extras.push(`**${t("node.error")}**${station.code != null ? ` \`${station.code}\`` : ""}`);
 				if (station.message) { extras.push(""); extras.push(...fencedBlock(station.message)); }
 			} else if (station.kind === "retry") {
-				extras.push(`**${t("node.retry")}** · ${numOr(station.retry)}/${numOr(station.maxRetries)}${station.provider ? ` · ${station.provider}` : ""}${station.retryState ? ` · ${station.retryState}` : ""}`);
+				// Same shape as the whole-trace export (`#3/5`, provider, code, state) — this
+				// path used to write a bare `3/5` and print the raw `retryState` enum.
+				const retryBits = [];
+				if (Number.isFinite(station.retry)) retryBits.push(`#${numOr(station.retry)}${Number.isSafeInteger(station.maxRetries) ? `/${numOr(station.maxRetries)}` : ""}`);
+				if (station.provider) retryBits.push(String(station.provider));
+				if (station.code != null) retryBits.push(`code: ${station.code}`);
+				if (station.retryState) retryBits.push(String(station.retryState));
+				extras.push(`**${t("node.retry")}**${retryBits.length > 0 ? ` · ${retryBits.join(" · ")}` : ""}`);
 				if (station.message) { extras.push(""); extras.push(...fencedBlock(station.message)); }
-				if (station.code != null) extras.push(`> \`${station.code}\``);
 			} else if (station.kind === "maxTokens") {
 				extras.push(`**${t("node.maxTokens")}**`);
 			} else if (station.kind === "unknown") {

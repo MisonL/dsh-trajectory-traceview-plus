@@ -232,6 +232,21 @@
 			return jsx("div", { className: "dstv_md", children: nodes }, "mdRoot");
 		}
 		/** Small inline copy button with transient feedback. */
+		/**
+		 * `retryState` is a contract enum ('scheduled' | 'started' | 'cancelled'), not prose.
+		 * Printing it raw put an English identifier in a Chinese panel. Unknown members are
+		 * returned verbatim so a future state stays visible instead of disappearing.
+		 */
+		function retryStateLabel(state, t) {
+			// Literal keys, not `retry.state.${state}`: the i18n dead-key guard only sees a
+			// template key when it can match it against the table, and an explicit switch is
+			// also the honest place to say what happens to an unknown member.
+			if (state === "scheduled") return t("retry.state.scheduled");
+			if (state === "started") return t("retry.state.started");
+			if (state === "cancelled") return t("retry.state.cancelled");
+			return String(state);
+		}
+
 		function CopyBtn({ text, getText, label, okLabel, failLabel }) {
 			// Three states, not two. A failed copy used to return silently: the button
 			// never changed, so the click looked ignored and the user pasted whatever was
@@ -2302,10 +2317,15 @@
 						jsx("span", { className: "dstv_dLabel", children: s.label }, "rLbl"),
 						jsx("div", { className: "dstv_dText", children: s.message || "…" }, "rTxt"),
 						jsx("div", { className: "dstv_cfgChips", children: [
-							Number.isFinite(s.retry) ? jsx("span", { className: "dstv_cfgChip", children: [`retry #${s.retry}${s.maxRetries != null ? `/${s.maxRetries}` : ""}`] }, "rRet") : null,
+							// All three of these were rendered as raw contract values: `retry #3/5`
+							// and `code: rate_limit` stayed English in a Chinese UI, and
+							// `retryState` printed the enum member itself ("scheduled").
+							Number.isFinite(s.retry)
+								? jsx("span", { className: "dstv_cfgChip", children: [`${t("retry.counter").replace("{n}", numOr(s.retry))}${s.maxRetries != null ? `/${numOr(s.maxRetries)}` : ""}`] }, "rRet")
+								: null,
 							s.provider ? jsx("span", { className: "dstv_cfgChip", children: [s.provider] }, "rProv") : null,
-							s.code ? jsx("span", { className: "dstv_cfgChip", children: [`code: ${s.code}`] }, "rCode") : null,
-							s.retryState ? jsx("span", { className: "dstv_cfgChip", children: [s.retryState] }, "rState") : null
+							s.code ? jsx("span", { className: "dstv_cfgChip", children: [t("retry.code").replace("{code}", String(s.code))] }, "rCode") : null,
+							s.retryState ? jsx("span", { className: "dstv_cfgChip", children: [retryStateLabel(s.retryState, t)] }, "rState") : null
 						] }, "rChips")
 					] });
 				}
