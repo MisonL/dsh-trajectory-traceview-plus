@@ -1253,6 +1253,14 @@
 				// default. The old guard excluded only `button`, so pressing Space on a
 				// `<summary>` both toggled the section and started playback.
 				if (k === " " && (tag === "button" || tag === "summary" || tag === "a")) return;
+				// Keys belong to a SCROLLABLE BODY the user is reading. `.dstv_dBody` is
+				// `overflow-y: auto`, and a long answer is 1710 px tall in a 227 px window
+				// (measured) — but neither this handler nor the station's forwarded one moved
+				// it: ArrowDown did nothing, PageDown jumped to ANOTHER TURN, and Space
+				// started the replay. A keyboard user could not read past the fold of any
+				// long answer. Hand those four keys back to the browser when the focused
+				// element can actually scroll in that direction.
+				if ((k === "ArrowUp" || k === "ArrowDown" || k === "PageUp" || k === "PageDown" || k === " ") && scrollsVertically(ev.target, k)) return;
 				if (k === "ArrowRight") { stepNext(); ev.preventDefault(); }
 				else if (k === "ArrowLeft") { stepPrev(); ev.preventDefault(); }
 				else if (k === "Home") { toStart(); ev.preventDefault(); }
@@ -1267,6 +1275,43 @@
 				}
 			};
 
+			/**
+			 * True when `el` (or a scrollable ancestor inside the panel) can still scroll in
+			 * the direction `key` asks for. `scrollHeight > clientHeight` alone is not enough:
+			 * at the bottom of the body ArrowDown must fall through to station navigation.
+			 */
+			/**
+			 * True when the key should scroll the READER's text instead of running a shortcut.
+			 *
+			 * Narrow on purpose. `.dstv_dBody` is the one vertically-scrollable CONTENT
+			 * container; a long answer is 1710 px tall in a 227 px window (measured) and none
+			 * of ArrowDown/PageDown/Space moved it — PageDown jumped to another turn and Space
+			 * started the replay, so a keyboard user could not read past the fold of any long
+			 * answer.
+			 *
+			 * The first version of this walked from the target up to `.dstv_root`, which
+			 * caught the ROOT itself (it is a scroll container too) and stole Space/PageDown
+			 * from the documented shortcuts. Only the body counts, and only when it can still
+			 * move in that direction — at the bottom the key falls through to navigation.
+			 */
+			const scrollsVertically = (target, key) => {
+				if (!(target instanceof Element)) return false;
+				const body = target.closest(".dstv_dBody");
+				if (body === null) return false;
+				if (body.scrollHeight <= body.clientHeight + 1) return false;
+				const style = window.getComputedStyle(body);
+				const oy = style.overflowY;
+				if (oy !== "auto" && oy !== "scroll" && oy !== "overlay") return false;
+				const top = body.scrollTop;
+				const max = body.scrollHeight - body.clientHeight;
+				if (key === "ArrowUp" || key === "PageUp") return top > 0;
+				if (key === "ArrowDown" || key === "PageDown") return top < max - 1;
+				if (key === " ") {
+					const tag = String(target.tagName || "").toLowerCase();
+					return tag !== "button" && tag !== "summary" && tag !== "a" && tag !== "input" && top < max - 1;
+				}
+				return false;
+			};
 			const fmtClock = (ms) => {
 				// Guard: reject missing/implausible values (seq numbers sneak in as < year 2000).
 				if (ms == null || !Number.isFinite(ms) || ms < 946684800000) return "";

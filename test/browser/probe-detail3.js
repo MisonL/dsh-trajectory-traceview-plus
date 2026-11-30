@@ -566,5 +566,56 @@
 		await tick(300);
 	}
 
+	// 23u) while the reader is inside a scrollable body, PageDown/Space/ArrowDown must
+	// scroll it — not jump a turn, not start the replay. Measured before the fix: a long
+	// answer (1710 px in a 227 px window) could not be read at all by keyboard, because
+	// PageDown switched stations and Space toggled playback.
+	{
+		window.__h.reset();
+		await tick(400);
+		const longText = "很长的回答。".repeat(400);
+		window.__store.set({ eventNodes: [
+			{ kind: "user", seq: 1, time: 1000, turn: 1, content: [{ type: "text", text: "问" }] },
+			{ kind: "assistant", seq: 2, time: 2000, turn: 1, step: 1, messageId: "m1", blocks: [{ kind: "text", text: longText }] },
+			{ kind: "user", seq: 3, time: 3000, turn: 2, content: [{ kind: "text", text: "再问" }] }
+		], requests: [], callSchemas: new Map(), runningCalls: [], partial: null });
+		await tick(900);
+		const optsU = () => [...document.querySelectorAll("[role=option]")];
+		const selU = () => optsU().map((o) => o.getAttribute("aria-selected")).indexOf("true");
+		const stepU = optsU().find((o) => /步/.test(o.getAttribute("aria-label") || ""));
+		if (stepU === void 0) fail("the long-answer fixture produced no step station");
+		else {
+			stepU.click();
+			await tick(600);
+			const bodyU = document.querySelector(".dstv_dBody");
+			if (bodyU === null) fail("no detail body to scroll");
+			else if (bodyU.scrollHeight <= bodyU.clientHeight + 1) fail("the long-answer fixture did not overflow, so this case cannot be exercised");
+			else {
+				bodyU.setAttribute("tabindex", "-1");
+				bodyU.focus();
+				const beforeU = selU();
+				const playU = document.querySelector(".dstv_transport button");
+				const playTextU = playU === null ? "" : String(playU.textContent);
+				for (const key of ["PageDown", "ArrowDown", " "]) {
+					bodyU.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+					await tick(200);
+				}
+				if (selU() !== beforeU) fail("PageDown/Space inside a scrollable body changed the station (" + beforeU + " -> " + selU() + ")");
+				const playNow = document.querySelector(".dstv_transport button");
+				if (playTextU !== (playNow === null ? "" : String(playNow.textContent))) fail("Space inside a scrollable body toggled playback");
+				// At the bottom the key must fall through to station navigation again.
+				bodyU.scrollTop = bodyU.scrollHeight;
+				await tick(150);
+				const atBottomU = selU();
+				bodyU.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true, cancelable: true }));
+				await tick(400);
+				if (selU() === atBottomU) fail("at the bottom of the body PageDown no longer falls through to turn navigation");
+				info.scrollKeys = { stationHeld: beforeU, fellThroughAtBottom: selU() };
+			}
+		}
+		window.__h.reset();
+		await tick(300);
+	}
+
 	return JSON.stringify({ failures, info });
 })()
