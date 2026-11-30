@@ -1662,6 +1662,36 @@ if (!liveStep.cells.some((c) => c.kind === "assistant" && c.text.includes("正�
 		if (!md.includes("REAL_RESULT")) throw new Error("EXPORT1 the tool result was swallowed by an unescaped fence");
 	}
 
+	// ── CMDNAME1: a command renders with exactly ONE leading slash, and with the real
+	// name when one exists. `CommandNode.name` is null when the run fell outside the
+	// window, and `commandId` may itself carry a slash; the fold used to build
+	// "/" + commandId while both renderers prepend their own "/", so the detail header
+	// and the export showed "//mycmd", "///mycmd", and "//?".
+	{
+		const cmdTree = (patch) => deriveTraceTree({
+			eventNodes: [
+				{ kind: "user", seq: 1, time: 1000, turn: 1, content: [{ type: "text", text: "q" }] },
+				{ kind: "command", seq: 6, time: 6000, turn: 1, ...patch }
+			], requests: [], callSchemas: new Map(), runningCalls: [], partial: null
+		}, t);
+		const cases = [
+			[{ name: "deploy", commandId: "cmd_1", args: " --prod" }, "deploy"],
+			[{ name: null, commandId: "/mycmd", args: null }, "mycmd"],
+			[{ name: null, commandId: "mycmd", args: null }, "mycmd"],
+			[{ name: "/deploy", commandId: null, args: "" }, "deploy"],
+			[{ name: null, args: null }, "?"]
+		];
+		for (const [patch, want] of cases) {
+			const tree = cmdTree(patch);
+			const st = tree.stations.find((x) => x.kind === "command");
+			if (st === void 0) throw new Error("CMDNAME1 the command fixture produced no station");
+			if (st.name !== want) throw new Error("CMDNAME1 station.name is " + JSON.stringify(st.name) + ", expected " + JSON.stringify(want) + " — renderers add their own slash");
+			if (String(st.name).startsWith("/")) throw new Error("CMDNAME1 station.name must not carry a leading slash (got " + JSON.stringify(st.name) + ")");
+			const line = buildTraceMarkdown(tree, t).split("\n").find((l) => l.includes("⚡")) || "";
+			if (/\/\//.test(line)) throw new Error("CMDNAME1 the export shows a doubled slash: " + JSON.stringify(line));
+		}
+	}
+
 	// ── CALLTURN1: a result belongs to the turn that ISSUED the call, not to whichever
 	// turn range its seq happens to fall in. `ToolResultNode` has no `turn` field, so the
 	// old guard compared against `undefined` and never fired — and `seq` cannot answer it
