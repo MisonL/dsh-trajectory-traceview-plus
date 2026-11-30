@@ -56,6 +56,8 @@
 - `test/browser/probe-detail.js`
 - `test/browser/probe-detail2.js`
 - `test/browser/probe-detail3.js`
+- `test/browser/probe-detail4.js`
+- `test/browser/probe-detail5.js`
 - `test/browser/probe-en.js`
 - `test/browser/probe-receipt.json`
 - `test/browser/probe.js`

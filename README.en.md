@@ -136,7 +136,7 @@ dsh-trajectory-traceview-plus/   # repo root (directory name == npm package name
 Install from npm (recommended — **pin the exact version**):
 
 ```powershell
-dsh plugin --profile web add dsh-trajectory-traceview-plus@0.11.23
+dsh plugin --profile web add dsh-trajectory-traceview-plus@0.11.24
 ```
 
 > **Why not `@latest`**: `dsh plugin` forwards to pnpm, and **pnpm 12 ships a supply-chain delay** (`minimumReleaseAge`, default **1440 minutes = 24 hours**): a version published less than a day ago is not selected by `@latest`, and pnpm **silently falls back to the previous release** — no warning at all. Right after 0.11.0 was published, `pnpm add pkg@latest` installed 0.10.0, which the newer DSH hosts skip entirely. An exact version has no such ambiguity (verified with both cold and warm caches).
@@ -148,10 +148,10 @@ dsh plugin --profile web add dsh-trajectory-traceview-plus@0.11.23
 Install from GitHub (**always pin the tag**):
 
 ```powershell
-dsh plugin --profile web add "github:MisonL/dsh-trajectory-traceview-plus#v0.11.23"
+dsh plugin --profile web add "github:MisonL/dsh-trajectory-traceview-plus#v0.11.24"
 ```
 
-> **Why the `#v0.11.23` matters**: a `github:` spec without a ref installs the **default branch HEAD**, not any released version. This repository keeps committing after a release (v0.11.0 was followed by five docs/scripts commits), so an unpinned install can hand you different code tomorrow while still reporting version 0.11.0. Pinning the tag is what makes "installed" and "released" the same code.
+> **Why the `#v0.11.24` matters**: a `github:` spec without a ref installs the **default branch HEAD**, not any released version. This repository keeps committing after a release (v0.11.0 was followed by five docs/scripts commits), so an unpinned install can hand you different code tomorrow while still reporting version 0.11.0. Pinning the tag is what makes "installed" and "released" the same code.
 
 Then **restart `dsh web`** to take effect.
 
@@ -268,8 +268,8 @@ The tests run the helper region against mock snapshots covering: tree building /
 **What needs a real browser** (`react-dom/server` cannot see scroll, focus, clipboard, intervals or layout):
 
 ```powershell
-node scripts/browser-check.mjs          # builds the harness; 363 assertions over 56 recorded groups
-node scripts/browser-check.mjs --shots  # saves screenshots and adds 1 more group / 3 assertions: 375px overflow (57 total)
+node scripts/browser-check.mjs          # builds the harness; 368 assertions over 57 recorded groups
+node scripts/browser-check.mjs --shots  # saves screenshots and adds 1 more group / 3 assertions: 375px overflow (58 total)
 ```
 
 It needs `agent-browser` (Chrome via CDP). **Deliberately not in CI**: adding a browser to the runner is more moving parts than the check is worth, and a flaky browser job trains people to ignore red builds. Run it locally before releasing.
@@ -332,17 +332,17 @@ node scripts/browser-check.mjs           # 4.5 run the real browser probe (needs
 npm run check                            # 5. the 11 local gates; all green before going further
 git add -A; git commit -m "..."          # 6.
 git push origin main                     # 7.
-git tag -a v0.11.23 -m "..."              # 8.
-git push origin v0.11.23                  # 9.
+git tag -a v0.11.24 -m "..."              # 8.
+git push origin v0.11.24                  # 9.
 npm publish                              # 10. runs prepublishOnly -> the whole check again
-gh release create v0.11.23 --notes-file … # 11. the badge reads the Release, not the tag
+gh release create v0.11.24 --notes-file … # 11. the badge reads the Release, not the tag
 
 node scripts/release-status.mjs          # 12. do all four agree? (tag / Release / npm metadata / tarball)
 ```
 
 **Touch `src/`, the fixture, any probe file, or either driver script, and you must rerun step 4.5**, or the receipt gate goes red:
 `probe-receipt-check` compares the digest inside `test/browser/probe-receipt.json` against
-the current tree and fails with `STALE — the probe inputs changed…`. The digest covers 15
+the current tree and fails with `STALE — the probe inputs changed…`. The digest covers 17
 files (`src/*.js`, `fixture.js`, the five `probe*.js`, two driver scripts) — **including
 the assertions**, since a src-only digest stayed green while someone deleted a hundred of
 them. The reason is concrete: the browser probe cannot run in CI (it needs a real

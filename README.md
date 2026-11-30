@@ -139,7 +139,7 @@ dsh-trajectory-traceview-plus/   # 仓库根（目录名 = npm 包名）
 从 npm 安装（推荐，**写死版本号**）：
 
 ```powershell
-dsh plugin --profile web add dsh-trajectory-traceview-plus@0.11.23
+dsh plugin --profile web add dsh-trajectory-traceview-plus@0.11.24
 ```
 
 > **为什么不用 `@latest`**：`dsh plugin` 底层是 pnpm，而 **pnpm 12 有供应链延迟保护**
@@ -160,10 +160,10 @@ dsh plugin --profile web add dsh-trajectory-traceview-plus@0.11.23
 从 GitHub 安装（**必须带 tag**）：
 
 ```powershell
-dsh plugin --profile web add "github:MisonL/dsh-trajectory-traceview-plus#v0.11.23"
+dsh plugin --profile web add "github:MisonL/dsh-trajectory-traceview-plus#v0.11.24"
 ```
 
-> **为什么必须带 `#v0.11.23`**：`github:` 规格不带 ref 时装的是**默认分支的 HEAD**，
+> **为什么必须带 `#v0.11.24`**：`github:` 规格不带 ref 时装的是**默认分支的 HEAD**，
 > 不是任何发布版本。而这个仓库在发版后还会继续提交（本轮 v0.11.0 之后就有 5 个
 > 文档/脚本提交），所以"不带 ref"装到的东西**明天可能是另一个样子**，而版本号
 > 仍写着 0.11.0。带 tag 才能让"装到的"和"发布过的"是同一份代码。
@@ -286,8 +286,8 @@ npm test                   # 只跑 smoke
 **需要真实浏览器的部分**（`react-dom/server` 测不到滚动、焦点、剪贴板、定时器、响应式）：
 
 ```powershell
-node scripts/browser-check.mjs          # 起 harness，跑 363 条断言 / 记录 56 组观测
-node scripts/browser-check.mjs --shots  # 另存截图，并另加 1 组 / 3 条断言（375px 溢出，共 57 组）
+node scripts/browser-check.mjs          # 起 harness，跑 368 条断言 / 记录 57 组观测
+node scripts/browser-check.mjs --shots  # 另存截图，并另加 1 组 / 3 条断言（375px 溢出，共 58 组）
 ```
 
 它需要 `agent-browser`（Chrome via CDP）。**故意不进 CI**：把浏览器塞进 runner 的
@@ -360,17 +360,17 @@ node scripts/browser-check.mjs           # 4.5 跑真正的浏览器探针（需
 npm run check                            # 5. 11 步门禁，全绿再往下（含凭证校验）
 git add -A; git commit -m "..."          # 6.
 git push origin main                     # 7.
-git tag -a v0.11.23 -m "..."              # 8.
-git push origin v0.11.23                  # 9.
+git tag -a v0.11.24 -m "..."              # 8.
+git push origin v0.11.24                  # 9.
 npm publish                              # 10. 触发 prepublishOnly → 再跑一遍 check
-gh release create v0.11.23 --notes-file … # 11. 徽章读的是 Release，不是 tag
+gh release create v0.11.24 --notes-file … # 11. 徽章读的是 Release，不是 tag
 
 node scripts/release-status.mjs          # 12. 四处对齐了吗？（tag / Release / npm 元数据 / tarball）
 ```
 
 **改过 `src/`、夹具、任何一个探针文件，或两个驱动脚本之一，就必须重跑步骤 4.5**，否则步骤 5 会红：
 `probe-receipt-check` 拿 `test/browser/probe-receipt.json` 里的摘要和当前树对比，不一致就报
-`STALE — the probe inputs changed…`。摘要覆盖 15 个文件（`src/*.js`、`fixture.js`、
+`STALE — the probe inputs changed…`。摘要覆盖 17 个文件（`src/*.js`、`fixture.js`、
 五个 `probe*.js`、两个驱动脚本）——**包括断言本身**，否则"删掉一百条断言"也能让凭证保持绿色。这条守卫存在的原因很具体：浏览器探针
 跑不进 CI（需要真 Chrome），于是"探针通过了"很容易变成一句关于**已经不存在的代码**的话。
 它只证明"某个 src/ 摘要确切等于当前的树、探针在那上面通过过一次"，**不证明探针现在还会通过**，

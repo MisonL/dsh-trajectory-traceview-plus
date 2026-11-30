@@ -48,12 +48,21 @@ const localSteps = pkg.scripts.check.split('&&').map((s) => s.trim()).filter(Boo
 // aborts at 30 s and the language switch pushed the single file over it (§13.69) — and
 // leaving it out of this count is exactly the one-source-vs-two-sources blindness this
 // very block has already been fixed for once (§13.44).
-const PROBE_FILES = ['test/browser/probe.js', 'test/browser/probe-detail.js', 'test/browser/probe-detail2.js', 'test/browser/probe-detail3.js', 'test/browser/probe-en.js'];
+// Derived from `probeInputs()` instead of a hand-maintained list. The list drifted:
+// probe-detail4.js and probe-detail5.js were added and the README guard kept counting the
+// old set, so the documented group/assertion numbers silently described probes that no
+// longer matched what actually runs.
+const PROBE_FILES = probeInputs().filter((f) => /^test\/browser\/probe.*\.js$/.test(f));
 const probes = PROBE_FILES.map((f) => read(f));
+// Keyed by FILE + name, not by name alone. A probe "group" is one labelled block, and
+// two files legitimately reuse a name (`replay` in probe.js and probe-detail3.js,
+// `storage` four times in probe-detail.js). A single global Set counted those once, so
+// the number could only ever under-report — it read 56 while 59 group blocks existed, and
+// splitting a file into two halves did not move it.
 const observedGroups = new Set();
 let assertions = 0;
-for (const src of probes) {
-	for (const m of src.matchAll(/info\.([a-zA-Z]\w*)\s*=/g)) observedGroups.add(m[1]);
+for (const [i, src] of probes.entries()) {
+	for (const m of src.matchAll(/info\.([a-zA-Z]\w*)\s*=/g)) observedGroups.add(String(i) + ":" + m[1]);
 	assertions += [...src.matchAll(/\bfail\(/g)].length;
 }
 
