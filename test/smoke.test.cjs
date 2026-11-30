@@ -1662,6 +1662,32 @@ if (!liveStep.cells.some((c) => c.kind === "assistant" && c.text.includes("正�
 		if (!md.includes("REAL_RESULT")) throw new Error("EXPORT1 the tool result was swallowed by an unescaped fence");
 	}
 
+	// ── CALLTURN1: a result belongs to the turn that ISSUED the call, not to whichever
+	// turn range its seq happens to fall in. `ToolResultNode` has no `turn` field, so the
+	// old guard compared against `undefined` and never fired — and `seq` cannot answer it
+	// either (turn 1's result can arrive at seq 30, inside turn 2's range). `callTime` can:
+	// the host backfills it from the PAIRED call, so it equals the issuing assistant
+	// message's `time`. Measured before the fix: turn 1 showed "R-OF-TURN2" and turn 2
+	// showed "R-OF-TURN1" — wrong data, silently.
+	{
+		const tree = deriveTraceTree({
+			eventNodes: [
+				{ kind: "user", seq: 5, time: 1000, turn: 1, content: [{ type: "text", text: "第一轮" }] },
+				{ kind: "assistant", seq: 10, time: 2000, turn: 1, step: 1, messageId: "m1", blocks: [{ kind: "tool-call", callId: "SAME", name: "bash", argsRaw: "{}" }] },
+				{ kind: "user", seq: 15, time: 3000, turn: 2, content: [{ type: "text", text: "第二轮" }] },
+				{ kind: "assistant", seq: 20, time: 4000, turn: 2, step: 1, messageId: "m2", blocks: [{ kind: "tool-call", callId: "SAME", name: "bash", argsRaw: "{}" }] },
+				{ kind: "tool-result", seq: 25, time: 5000, callId: "SAME", call: { name: "bash", argsRaw: "{}" }, callTime: 4000, content: [{ type: "text", text: "R-OF-TURN2" }] },
+				{ kind: "tool-result", seq: 30, time: 6000, callId: "SAME", call: { name: "bash", argsRaw: "{}" }, callTime: 2000, content: [{ type: "text", text: "R-OF-TURN1" }] }
+			], requests: [], callSchemas: new Map(), runningCalls: [], partial: null
+		}, t);
+		const results = {};
+		for (const st of tree.stations.filter((x) => x.kind === "step")) {
+			for (const c of st.cells || []) if (c.kind === "tool") results[st.turn] = c.resultText;
+		}
+		if (results[1] !== "R-OF-TURN1") throw new Error("CALLTURN1 turn 1 got " + JSON.stringify(results[1]) + ", expected its own result");
+		if (results[2] !== "R-OF-TURN2") throw new Error("CALLTURN1 turn 2 got " + JSON.stringify(results[2]) + ", expected its own result");
+	}
+
 	// ── AUDIT1: the medium-severity findings from the 24-way external review ──
 	// Each of these was a real, user-visible contradiction; none had an assertion.
 	{

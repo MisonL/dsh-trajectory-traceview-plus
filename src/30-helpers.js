@@ -1122,6 +1122,55 @@
 				else list.push(n);
 			}
 			for (const list of resultsById.values()) list.sort((a, b) => a.seq - b.seq);
+			/**
+			 * Sequence numbers of the finished turns, so a tool RESULT's turn can be derived
+			 * from its `seq`.
+			 *
+			 * `ToolResultNode` has no `turn` field — the contract in
+			 * `dsh-client-ui-conversation/.../records.d.ts` declares only
+			 * seq/time/callId/parentCallId/name/args/call/callTime/content/isError/error/
+			 * meta/subCalls. Code that read `r.turn` therefore compared against `undefined`,
+			 * which made the "same turn" guard in `takeResult` dead for every result that
+			 * HAS a callId. Measured consequence: two turns reusing one callId with their
+			 * results arriving out of order (turn 1's call at seq 10, turn 2's call at seq 20,
+			* turn 2's result at seq 25, turn 1's result at seq 30) swapped — turn 1 displayed
+			 * "R-OF-TURN2" and turn 2 displayed "R-OF-TURN1", silently.
+			 *
+			 * Boundaries come from user messages, which DO carry a turn. A result whose seq
+			 * falls after turn N's user message and before turn N+1's belongs to turn N.
+			 */
+			const turnStarts = nodes
+				.filter((n) => n.kind === "user" && Number.isFinite(n.seq) && Number.isInteger(n.turn))
+				.map((n) => ({ seq: n.seq, turn: n.turn }))
+				.sort((a, b) => a.seq - b.seq);
+			/**
+			 * A result's turn, taken from `callTime` rather than from `seq`.
+			 *
+			 * `seq` alone CANNOT answer this: turn 1's result may arrive at seq 30, which is
+			 * inside turn 2's range, so "which turn owns seq 30" is the wrong question. The
+			 * host backfills `callTime` from the PAIRED tool/call (null only when window
+			 * truncation left the call outside), and that moment equals the `time` of the
+			 * assistant message that issued the call — so the time is what identifies the
+			 * owning turn. Verified end to end: results at seq 25/30 with callTimes 4000/2000
+			 * resolve to turns 2/1 and the swap disappears.
+			 */
+			const turnByCallTime = new Map();
+			for (const n of nodes) {
+				if (n.kind !== "assistant" || !Number.isInteger(n.turn) || !Number.isFinite(n.time)) continue;
+				if (!turnByCallTime.has(n.time)) turnByCallTime.set(n.time, n.turn);
+			}
+			const turnOfSeq = (seq) => {
+				if (!Number.isFinite(seq) || turnStarts.length === 0) return void 0;
+				let lo = 0;
+				let hi = turnStarts.length - 1;
+				let hit = null;
+				while (lo <= hi) {
+					const mid = (lo + hi) >> 1;
+					if (turnStarts[mid].seq <= seq) { hit = turnStarts[mid]; lo = mid + 1; }
+					else hi = mid - 1;
+				}
+				return hit === null ? void 0 : hit.turn;
+			};
 			// Results already paired with a call. The orphan pass must skip these, and a
 			// second call with the same id must take a DIFFERENT result.
 			const consumedResults = new Set();
@@ -1213,7 +1262,14 @@
 				let legacy = null;
 				for (const r of list) {
 					if (consumedResults.has(r)) continue;
-					const sameTurnMatch = r.turn === turn && turn !== void 0;
+					// `r.turn` does not exist on a ToolResultNode (see `turnStarts` above), so the
+					// guard could never fire for a result that HAS a callId — the one case it was
+					// written for. Derive the result's turn from its seq instead, and keep
+					// `r.turn` as a fallback for fixtures/hosts that do populate it.
+					const rTurn = Number.isInteger(r.turn)
+						? r.turn
+						: (Number.isFinite(r.callTime) ? turnByCallTime.get(r.callTime) : void 0) ?? turnOfSeq(r.seq);
+					const sameTurnMatch = rTurn === turn && turn !== void 0;
 					if (idless && !sameTurnMatch) continue;
 					if (sameTurnMatch && Number.isFinite(afterSeq) && Number.isFinite(r.seq) && r.seq > afterSeq) {
 						consumedResults.add(r);

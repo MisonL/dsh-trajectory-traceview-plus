@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.11.19 — 跨轮 callId 结果对调（2026-11-30）
+
+- **跨轮复用 `callId` 时，两轮的工具结果会对调——静默显示错误数据。**
+  `ToolResultNode` 在契约里**没有 `turn` 字段**
+  （`records.d.ts` 只有 seq/time/callId/parentCallId/name/args/call/callTime/content/
+  isError/error/meta/subCalls），而 `takeResult` 的同轮保护写的是 `r.turn === turn`，
+  对真实节点恒为 `undefined === turn`，**永不成立**。于是两条结果只剩「该 callId 的第一条
+  未消费结果」这一条路。
+
+  复现：turn 1 的调用在 seq 10，turn 2 的调用在 seq 20，turn 2 的结果在 seq 25，
+  turn 1 的结果在 seq 30 →
+  - turn 1 显示 `R-OF-TURN2`
+  - turn 2 显示 `R-OF-TURN1`
+
+  两个都错，且没有任何提示。
+
+  **修复走了两步，第一步是错的**：先在结果索引后按 `seq` 反查轮次——不行，因为
+  turn 1 的结果可以落在 seq 30，那本来就在 turn 2 的区间里。真正的判据是 `callTime`：
+  宿主从**配对的 tool/call** 回填它（只有窗口截断时才为 null），而那个时刻等于发起调用的
+  助手消息的 `time`。用 `callTime` 建 `time -> turn` 映射后，两轮各自拿到自己的结果；
+  `callTime` 缺失时才回落到 `seq`。
+
+  断言 CALLTURN1（变异 → `turn 1 got ""`）。
+
 ## 0.11.18 — 焦点守护（2026-11-30）
 
 - **焦点掉到 `<body>` 后，面板里所有快捷键都静默失效。**
