@@ -1662,6 +1662,66 @@ if (!liveStep.cells.some((c) => c.kind === "assistant" && c.text.includes("正�
 		if (!md.includes("REAL_RESULT")) throw new Error("EXPORT1 the tool result was swallowed by an unescaped fence");
 	}
 
+	// ── SYSPROMPT1: the `systemPrompts` fallback — the only branch of the fold that had
+	// NO test at all. `systemFrom` exists for one situation: the request header fell out of
+	// the loaded window, so the request itself carries no system prompt, and the snapshot
+	// still holds the prompt under `systemPrompts`. Nothing exercised it, because no
+	// fixture ever supplied that field.
+	{
+		const spNodes = [
+			{ kind: "user", seq: 1, time: 1000, turn: 1, content: [{ type: "text", text: "问" }] },
+			{ kind: "assistant", seq: 10, time: 2000, turn: 1, step: 1, messageId: "m1", blocks: [{ kind: "text", text: "答" }] },
+			{ kind: "user", seq: 200, time: 3000, turn: 2, content: [{ type: "text", text: "再问" }] },
+			{ kind: "assistant", seq: 300, time: 4000, turn: 2, step: 1, messageId: "m2", blocks: [{ kind: "text", text: "再答" }] }
+		];
+		const spBase = { purpose: "assistant", status: "completed", provider: "p", model: "m", startedAt: 1500, completedAt: 2000, usage: { inputTokens: 1, outputTokens: 1 } };
+		const sysOf = (requests, systemPrompts) => {
+			const tree = deriveTraceTree({
+				eventNodes: spNodes, requests, systemPrompts,
+				callSchemas: new Map(), runningCalls: [], partial: null
+			}, t);
+			const out = {};
+			for (const st of tree.stations.filter((x) => x.kind === "step")) out[st.turn] = st.request ? st.request.systemFrom : null;
+			return { byTurn: out, unplaced: tree.unplacedRequests };
+		};
+		// A request BEFORE the only prompt inherits nothing; one AFTER inherits it.
+		const split = sysOf(
+			[{ ...spBase, turn: 1, step: 1, startSeq: 50 }, { ...spBase, turn: 2, step: 1, startSeq: 250 }],
+			[{ seq: 100, text: "系统提示 v1", update: false }]
+		);
+		if (split.byTurn[1] !== null) throw new Error("SYSPROMPT1 turn 1 starts before the prompt and must inherit nothing, got " + JSON.stringify(split.byTurn[1]));
+		if (split.byTurn[2] === null || split.byTurn[2].seq !== 100) throw new Error("SYSPROMPT1 turn 2 must inherit the seq-100 prompt, got " + JSON.stringify(split.byTurn[2]));
+		if (split.byTurn[2].text !== "系统提示 v1") throw new Error("SYSPROMPT1 inherited text is wrong: " + JSON.stringify(split.byTurn[2].text));
+		if (split.unplaced !== 0) throw new Error("SYSPROMPT1 nothing should be unplaced, got " + split.unplaced);
+
+		// The request's OWN system prompt wins; an EMPTY one falls back.
+		const own = sysOf([{ ...spBase, turn: 1, step: 1, startSeq: 250, prompt: { system: "自带的提示" } }], [{ seq: 100, text: "系统提示 v1" }]);
+		if (own.byTurn[1] !== null) throw new Error("SYSPROMPT1 a request with its own system prompt must not use the fallback");
+		const empty = sysOf([{ ...spBase, turn: 1, step: 1, startSeq: 250, prompt: { system: "" } }], [{ seq: 100, text: "系统提示 v1" }]);
+		if (empty.byTurn[1] === null || empty.byTurn[1].seq !== 100) throw new Error("SYSPROMPT1 an empty own prompt must fall back, got " + JSON.stringify(empty.byTurn[1]));
+
+		// `update` survives (it decides how the prompt is presented).
+		const upd = sysOf([{ ...spBase, turn: 1, step: 1, startSeq: 250 }], [{ seq: 100, text: "v2", update: true }]);
+		if (upd.byTurn[1] === null || upd.byTurn[1].update !== true) throw new Error("SYSPROMPT1 the update flag was lost");
+
+		// A prompt row whose seq is unusable must be DROPPED, not sorted to 0. Treating it
+		// as 0 made it match every request in the window, so the request tab reported that
+		// the model saw the damaged prompt's text instead of the real one.
+		for (const bad of [[{ seq: "abc", text: "BAD" }], [{ text: "BAD" }]]) {
+			const dropped = sysOf([{ ...spBase, turn: 1, step: 1, startSeq: 250 }], bad);
+			if (dropped.byTurn[1] !== null) throw new Error("SYSPROMPT1 an unpositionable prompt was attributed to a request: " + JSON.stringify(dropped.byTurn[1]));
+		}
+		// ...and dropping it must not take a GOOD row down with it.
+		const mixed = sysOf([{ ...spBase, turn: 1, step: 1, startSeq: 250 }], [{ seq: "abc", text: "BAD" }, { seq: 100, text: "GOOD" }]);
+		if (mixed.byTurn[1] === null || mixed.byTurn[1].text !== "GOOD") throw new Error("SYSPROMPT1 a good prompt was lost next to a damaged row: " + JSON.stringify(mixed.byTurn[1]));
+
+		// Non-array / null rows must not throw.
+		for (const sp of ["not-an-array", null, [null], [{ seq: 100, text: 123 }]]) {
+			const safe = sysOf([{ ...spBase, turn: 1, step: 1, startSeq: 250 }], sp);
+			if (safe.byTurn[1] !== null) throw new Error("SYSPROMPT1 malformed systemPrompts " + JSON.stringify(sp) + " produced an attribution");
+		}
+	}
+
 	// ── CMDNAME1: a command renders with exactly ONE leading slash, and with the real
 	// name when one exists. `CommandNode.name` is null when the run fell outside the
 	// window, and `commandId` may itself carry a slash; the fold used to build
