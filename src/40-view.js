@@ -2208,6 +2208,16 @@
 							jsx("span", { className: "dstv_chip info", children: t("orphan.badge") }, "oBadge"),
 							jsx("span", { className: "dstv_chip", children: `callId ${s.callId}` }, "oCid")
 						] }, "oMeta"),
+						// The badge says WHAT ("the call is not in the window") but not WHY, and a
+						// reader who does not know about compaction goes looking for a bug in the
+						// plugin. Measured on a real session: 45 of 16 695 stations were orphaned,
+						// every one of them at a compaction boundary.
+						jsx("div", { className: "dstv_dSection", children: jsx("span", {
+							className: "dstv_dHint",
+							children: s.replayOf !== null && s.replayOf !== void 0
+								? t("orphan.whyReplay").replace("{seq}", `e${String(s.replayOf)}`)
+								: t("orphan.whyOutside")
+						}, "oWhy") }, "oWhySec"),
 						s.args !== "" ? jsxs("div", { className: "dstv_dSection", children: [
 							jsx("span", { className: "dstv_dLabel", children: t("detail.args") }, "oALbl"),
 							jsx("pre", { className: "dstv_dText", children: s.args }, "oArgs")

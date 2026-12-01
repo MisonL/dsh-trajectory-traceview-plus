@@ -322,6 +322,40 @@
 
 
 
+	// 23y) an orphaned tool result must say WHY, not just WHAT. The badge already
+	// said "the call is not in the window", which sends a reader who does not know
+	// about compaction looking for a plugin bug; measured on a real session, all 45
+	// orphans sat at a compaction boundary.
+	{
+		window.__h.reset();
+		await tick(300);
+		window.__store.set({
+			eventNodes: [
+				{ kind: "user", seq: 1, time: 1000, turn: 1, content: [{ type: "text", text: "问" }] },
+				{ kind: "tool-result", seq: 10, time: 2000, turn: 1, step: 1, callId: "call-outer", call: { name: "bash" }, content: [{ type: "text", text: "孤立结果正文" }] }
+			],
+			requests: [], callSchemas: new Map(), runningCalls: [], partial: null
+		});
+		await tick(700);
+		const orphan = [...document.querySelectorAll("[role=option]")].find((o) => /孤立工具结果/.test(o.getAttribute("aria-label") || ""));
+		if (orphan === void 0) fail("the orphan fixture produced no orphan station");
+		else {
+			orphan.click();
+			await tick(300);
+			const hint = document.querySelector(".dstv_detail .dstv_dHint");
+			if (hint === null) fail("the orphan detail shows no explanation of why the call is missing");
+			else {
+				const why = hint.textContent || "";
+				if (!/上下文压缩/.test(why)) fail("the orphan explanation does not mention compaction: " + JSON.stringify(why.slice(0, 60)));
+				if (/\*\*/.test(why)) fail("the orphan explanation leaks markdown asterisks into plain text");
+			}
+			const body = document.querySelector(".dstv_detail .dstv_dBody");
+			if (body !== null && /\*\*/.test(body.textContent || "")) fail("the orphan detail body leaks markdown asterisks");
+		}
+		window.__h.reset();
+		await tick(250);
+	}
+
 	return JSON.stringify({ failures, info });
 })()
 

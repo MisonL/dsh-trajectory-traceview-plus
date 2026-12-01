@@ -174,6 +174,7 @@
 			".dstv_dBadge.gray{background:var(--dsw-alias-label-secondary)}",
 			".dstv_dPos{margin-left:auto;font-size:11px;color:var(--dsw-alias-label-secondary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}",
 			".dstv_dBody{overflow-y:auto;padding:8px 14px 12px;display:flex;flex-direction:column;gap:8px}",
+			".dstv_dHint{font-size:11px;line-height:1.55;color:var(--dsw-alias-label-secondary);display:block}",
 			".dstv_dLabel{font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary);display:inline-flex;align-items:center;gap:5px;margin-bottom:3px}",
 			".dstv_dText{font-size:12.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word}",
 			// Assistant bodies are Markdown. The old rule kept `white-space:pre-wrap` and
