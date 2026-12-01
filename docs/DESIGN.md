@@ -10951,3 +10951,64 @@ window.__remount({ sessionKey });
   对所有 `<input>` 永久豁免，永远不会失败（测试审查员发现，本轮未改）。
 - **一条探针在 Codex 的浏览器里红过一次**（`expanding did not make the panel taller`），
   在我这里是绿的。环境差异，记下来但没当回归。
+
+### 13.84 真实会话数据实测：没找到 bug，但量化了边界（2026-12-01）
+
+前面所有测试都用合成夹具。这一节补上"真实数据"这一维：把 `~/.dsh/sessions/` 里一个真实
+会话（`session.v4.jsonl.zstd`，压缩后 70 MB、解压 **152 806 行事件、46 MB 文本**）转成
+`TrajectorySnapshot` 再喂给 `deriveTraceTree`。
+
+#### 结论先说：没有发现新 bug
+
+八项检查全部通过，结果如下（后面是"为什么这值得记"）。
+
+| 检查 | 结果 |
+|---|---|
+| fold 崩溃 | 无，16 656 站点正常产出 |
+| 规模曲线 | **线性**，增量稳定 55–88 µs/节点（见下） |
+| content block 类型 | 真实 6 种（tool-call / text / reasoning / tool-add / tool-remove / image）全部有分支 |
+| 13462 个 tool cell | 结果与参数 **100% 齐全** |
+| 814 次真实 `llm/retry` | 生成 815 个 retry 站点 |
+| 53 次真实 turn 错误 | 生成 54 个错误站点 |
+| 45 个真实孤立工具结果 | 全部有内容（占 0.28%，compaction 边界导致） |
+| 197 KB 单条 reasoning | 卡片限 20 KB，挂载 49 ms / 打开详情 318 ms |
+
+#### 规模曲线是线性的，这条结论比数字本身重要
+
+```
+ 10% | 节点   3011 | fold  115 ms | 38.3 us/节点
+ 25% | 节点   7529 | fold  513 ms | 68.1 us/节点
+ 50% | 节点  15059 | fold  923 ms | 61.3 us/节点
+100% | 节点  30118 | fold 2156 ms | 71.6 us/节点
+```
+
+增量在 55–88 µs/节点之间**不随规模增长**，所以没有 O(n²)。CPU profile 的自身热点是
+`turnNodes` 的 `pieceList.sort`（O(n log n)，预期内）与主循环 `for (const n of nodes)`；
+`takeResult` / `snapshotContract` / `stepOf` 各占 2–5%。
+
+真实会话 16 656 站点要 2.1 s。这不是缺陷：宿主按窗口加载，一次给视图的是几百站。
+
+#### 一个过程中的教训：转换器错了四次，每次都像插件的 bug
+
+把真实事件映射成契约形状是我手写的，我错了四次，**每一次第一眼都像插件的问题**：
+
+1. `tool-result.callId` 我读 `data.toolCallId`，真实在 `data.message.toolCallId`
+   → 13504 个"孤立工具结果"（46% 的站点），看起来像插件配对逻辑崩了
+2. `tool-result` 的内容我读 `data.content`，真实在 `data.message.content`
+   → 结果文本全空，看起来像插件丢了工具输出
+3. `request/header` 我给它 `turn/step`，真实事件**不带这两个字段**（宿主从 assistant
+   消息合成）→ 302 个 `unplacedRequests`，看起来像匹配键设计有问题
+4. 我查 `steps[].subCalls` 判断工具配对，而顶层工具调用在 `steps[].cells`
+   （`subCalls` 只放 PTC 嵌套分派）→ 13394 个 step 显示"0 个工具"，看起来像塌了
+
+四条全部是转换器的错。**真实数据测试的危险就在这里**：形状猜错会产生完全合理的假
+报警，而且规模大、数字吓人，很容易被当成严重缺陷报出去。
+
+#### 值得记下的真实形状（契约文档里不直观的部分）
+
+- `assistant/message` 的 tool-call block 用 `{type, id, name, arguments}`（字符串 JSON），
+  契约里的 node 是 `{kind, callId, argsRaw}`——字段名全变
+- `turn/end` 的失败在 `data.reason.kind`（`completed` / `error` / `interrupted` /
+  `max-tokens`），消息在 `data.reason.error.message`，**顶层没有 `error` 字段**
+- 真实会话的 40 种事件类型里，只有 11 种会成为轨迹 node；`hook/invoked`（27 185 次）、
+  `job/registered`（11 694 次）这类不进轨迹，不是漏掉
