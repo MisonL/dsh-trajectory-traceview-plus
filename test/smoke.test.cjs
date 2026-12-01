@@ -39,14 +39,14 @@ if (end === -1) throw new Error("helpers endregion not found");
 let extracted = src.slice(start, end);
 
 extracted += `
-;(globalThis.__test = { deriveTraceTree, reconstructMessages, matchStations, buildTraceMarkdown, promptDiffOf, subDetailOf, anchorOf, parseAnchor, resolveAnchorInStations, clockGapWidth, searchScopeNote, anchorLoadTarget, nextHashFor, anchorSeqFloor, safeList, promptTextDiff, changedTools, evidenceOf, buildStepMarkdown, snapshotContract, unknownNodeStats, isEverythingUnknown, fmtDur, safeJsonPreview, stationAriaLabel, anchorCoveredByWindow, anchorTurnFloor, fmtTokens, fencedBlock, annotateNamelessFormFields, mdBlocks, mdInline, markdownToPlain, parseAnchor, resolveAnchorInStations, textOfContent, stationHay, createFlightGuard, anchorResolvesToSelf, maxTurnOf, blocksText, asText, safeToolList });
+;(globalThis.__test = { deriveTraceTree, reconstructMessages, matchStations, buildTraceMarkdown, promptDiffOf, subDetailOf, anchorOf, parseAnchor, resolveAnchorInStations, clockGapWidth, searchScopeNote, anchorLoadTarget, nextHashFor, anchorSeqFloor, safeList, promptTextDiff, changedTools, evidenceOf, buildStepMarkdown, snapshotContract, unknownNodeStats, isEverythingUnknown, fmtDur, safeJsonPreview, stationAriaLabel, anchorCoveredByWindow, anchorTurnFloor, fmtTokens, fencedBlock, annotateNamelessFormFields, mdBlocks, mdInline, markdownToPlain, parseAnchor, resolveAnchorInStations, textOfContent, stationHay, createFlightGuard, anchorResolvesToSelf, maxTurnOf, blocksText, asText, safeToolList, cardText, cardTitle, prettyJson });
 `;
 
 // WeakSet is a browser global the helper uses for cycle detection; the sandbox
 // has to provide it or the test fails with a ReferenceError instead of a verdict.
 const sandbox = { console, JSON, Set, Map, WeakSet, Math, String, Object, Array, Number };
 vm.runInNewContext(extracted, sandbox, { filename: "traceview-helpers.js", timeout: 10000 });
-const { deriveTraceTree, reconstructMessages, matchStations, buildTraceMarkdown, promptDiffOf, subDetailOf, anchorOf, parseAnchor, resolveAnchorInStations, clockGapWidth, searchScopeNote, anchorLoadTarget, nextHashFor, anchorSeqFloor, safeList, promptTextDiff, changedTools, evidenceOf, buildStepMarkdown, snapshotContract, unknownNodeStats, isEverythingUnknown, fmtDur, safeJsonPreview, stationAriaLabel, anchorCoveredByWindow, anchorTurnFloor, fmtTokens, fencedBlock, annotateNamelessFormFields, mdBlocks, mdInline, markdownToPlain, textOfContent, stationHay, createFlightGuard, anchorResolvesToSelf, maxTurnOf, blocksText, asText, safeToolList } = sandbox.__test;
+const { deriveTraceTree, reconstructMessages, matchStations, buildTraceMarkdown, promptDiffOf, subDetailOf, anchorOf, parseAnchor, resolveAnchorInStations, clockGapWidth, searchScopeNote, anchorLoadTarget, nextHashFor, anchorSeqFloor, safeList, promptTextDiff, changedTools, evidenceOf, buildStepMarkdown, snapshotContract, unknownNodeStats, isEverythingUnknown, fmtDur, safeJsonPreview, stationAriaLabel, anchorCoveredByWindow, anchorTurnFloor, fmtTokens, fencedBlock, annotateNamelessFormFields, mdBlocks, mdInline, markdownToPlain, textOfContent, stationHay, createFlightGuard, anchorResolvesToSelf, maxTurnOf, blocksText, asText, safeToolList, cardText, cardTitle, prettyJson } = sandbox.__test;
 
 const t = (key) => key; // identity locale for assertions
 
@@ -1660,6 +1660,36 @@ if (!liveStep.cells.some((c) => c.kind === "assistant" && c.text.includes("正�
 		const flat = blocks.filter((b) => b.type === "p").map((b) => String(b.text ?? "")).join("\n");
 		if (!flat.includes("bash")) throw new Error("EXPORT1 the tool heading was swallowed by an unescaped fence");
 		if (!md.includes("REAL_RESULT")) throw new Error("EXPORT1 the tool result was swallowed by an unescaped fence");
+	}
+
+	// ── CLAMP1: cardText / cardTitle / prettyJson were defined in the helpers region but
+	// never called by a unit test — coverage said 0 executions. `cardText` is the ONLY
+	// thing keeping a 197 KB reasoning block (measured in a real session) out of the DOM,
+	// and the AUDIT1 source check only proved that the call exists, not that it works.
+	{
+		const big = "a".repeat(20001);
+		const cut = cardText(big);
+		if (cut.length !== 20001) throw new Error("CLAMP1 cardText did not clamp 20001 chars: " + String(cut.length));
+		if (!cut.endsWith("…")) throw new Error("CLAMP1 cardText clamped without a cut marker");
+		if (cut.slice(0, 20000) !== big.slice(0, 20000)) throw new Error("CLAMP1 cardText kept the wrong prefix");
+		if (cardText("a".repeat(20000)).length !== 20000) throw new Error("CLAMP1 cardText clamped at the exact boundary");
+		if (cardText(null) !== "" || cardText(1234) !== "1234") throw new Error("CLAMP1 cardText mishandled a non-string");
+		// A tooltip cap is 300, deliberately much smaller than the card cap; a tooltip
+		// that long is unreadable. Both caps must mark the cut.
+		const tt = cardTitle(big);
+		if (tt.length !== 301 || !tt.endsWith("…")) throw new Error("CLAMP1 cardTitle did not clamp to 300+ellipsis: " + String(tt.length));
+		if (cardTitle("b".repeat(300)).length !== 300) throw new Error("CLAMP1 cardTitle clamped at the exact boundary");
+		if (cardTitle(void 0) !== "") throw new Error("CLAMP1 cardTitle mishandled undefined");
+		// prettyJson is the tool-schema preview: it pretty-prints `parameters` with 2-space
+		// indentation. It deliberately has no cycle guard — `safeJsonPreview` does — so the
+		// contract here is simply "never throw", including on a cyclic or BigInt payload.
+		const cyc = { a: 1 }; cyc.self = cyc;
+		let cycStr = "";
+		try { cycStr = prettyJson(cyc); } catch (e) { throw new Error("CLAMP1 prettyJson threw on a cyclic value: " + e.message); }
+		if (cycStr.length === 0) throw new Error("CLAMP1 prettyJson returned nothing for a cyclic value");
+		const schema = prettyJson({ type: "object", properties: { q: { type: "string" } } });
+		if (schema.indexOf("\n  \"type\"") < 0) throw new Error("CLAMP1 prettyJson did not indent the schema preview: " + JSON.stringify(schema));
+		try { prettyJson({ n: 1n }); } catch (e) { throw new Error("CLAMP1 prettyJson threw on BigInt: " + e.message); }
 	}
 
 	// ── TURNSTR1: a numeric STRING turn must not file the in-flight call under turn 0.
