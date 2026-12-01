@@ -136,7 +136,7 @@ dsh-trajectory-traceview-plus/   # repo root (directory name == npm package name
 Install from npm (recommended — **pin the exact version**):
 
 ```powershell
-dsh plugin --profile web add dsh-trajectory-traceview-plus@0.11.29
+dsh plugin --profile web add dsh-trajectory-traceview-plus@0.11.30
 ```
 
 > **Why not `@latest`**: `dsh plugin` forwards to pnpm, and **pnpm 12 ships a supply-chain delay** (`minimumReleaseAge`, default **1440 minutes = 24 hours**): a version published less than a day ago is not selected by `@latest`, and pnpm **silently falls back to the previous release** — no warning at all. Right after 0.11.0 was published, `pnpm add pkg@latest` installed 0.10.0, which the newer DSH hosts skip entirely. An exact version has no such ambiguity (verified with both cold and warm caches).
@@ -148,10 +148,10 @@ dsh plugin --profile web add dsh-trajectory-traceview-plus@0.11.29
 Install from GitHub (**always pin the tag**):
 
 ```powershell
-dsh plugin --profile web add "github:MisonL/dsh-trajectory-traceview-plus#v0.11.29"
+dsh plugin --profile web add "github:MisonL/dsh-trajectory-traceview-plus#v0.11.30"
 ```
 
-> **Why the `#v0.11.29` matters**: a `github:` spec without a ref installs the **default branch HEAD**, not any released version. This repository keeps committing after a release (v0.11.0 was followed by five docs/scripts commits), so an unpinned install can hand you different code tomorrow while still reporting version 0.11.0. Pinning the tag is what makes "installed" and "released" the same code.
+> **Why the `#v0.11.30` matters**: a `github:` spec without a ref installs the **default branch HEAD**, not any released version. This repository keeps committing after a release (v0.11.0 was followed by five docs/scripts commits), so an unpinned install can hand you different code tomorrow while still reporting version 0.11.0. Pinning the tag is what makes "installed" and "released" the same code.
 
 Then **restart `dsh web`** to take effect.
 
@@ -274,7 +274,18 @@ node scripts/browser-check.mjs --shots  # saves screenshots and adds 1 more grou
 
 It needs `agent-browser` (Chrome via CDP). **Deliberately not in CI**: adding a browser to the runner is more moving parts than the check is worth, and a flaky browser job trains people to ignore red builds. Run it locally before releasing.
 
-Other scripts: `scripts/bench-fold.mjs` times the pure fold that the streaming path repeats; `scripts/browser-harness.mjs` builds the standalone harness page (`test/browser/harness.html`) normally invoked by `browser-check`.
+Other scripts:
+
+- `scripts/bench-fold.mjs` — times the pure fold that the streaming path repeats.
+- **`npm run coverage`** (`scripts/coverage-check.mjs`) — answers one question: **which
+  helper functions did the smoke test never execute?** It dumps V8 coverage; a survey, not
+  a gate (DESIGN §13.86). It earned its place by finding `cardText` — the only thing keeping
+  a 197 KB reasoning block out of the DOM — unexecuted by any assertion while the whole
+  suite was green, because AUDIT1 proved the call site existed rather than that the clamp
+  fired. Its limit: only the extracted helpers region can be measured; the browser probe
+  asserts behaviour and has no line coverage, so view-layer gaps do **not** appear here.
+- `scripts/browser-harness.mjs` — builds the standalone harness page
+  (`test/browser/harness.html`); `browser-check` calls it.
 
 ## 12. Compatibility and data contract
 
@@ -332,10 +343,10 @@ node scripts/browser-check.mjs           # 4.5 run the real browser probe (needs
 npm run check                            # 5. the 11 local gates; all green before going further
 git add -A; git commit -m "..."          # 6.
 git push origin main                     # 7.
-git tag -a v0.11.29 -m "..."              # 8.
-git push origin v0.11.29                  # 9.
+git tag -a v0.11.30 -m "..."              # 8.
+git push origin v0.11.30                  # 9.
 npm publish                              # 10. runs prepublishOnly -> the whole check again
-gh release create v0.11.29 --notes-file … # 11. the badge reads the Release, not the tag
+gh release create v0.11.30 --notes-file … # 11. the badge reads the Release, not the tag
 
 node scripts/release-status.mjs          # 12. do all four agree? (tag / Release / npm metadata / tarball)
 ```

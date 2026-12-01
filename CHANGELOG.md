@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.30 — 覆盖率调查固化为命令（2026-12-01）
+
+- **把「找测试盲区」固化成可复现的命令：`npm run coverage`。**
+  上一轮用 V8 coverage dump 发现 `cardText` 从未被任何断言执行过（DESIGN §13.86），当时
+  靠的是手写临时脚本。现在 `scripts/coverage-check.mjs` 直接给出答案：
+
+  ```
+  coverage-check: 97/98 helper functions executed (99%)
+  ```
+
+  目前只剩 `nid`（fold 内部的空 id 生成器，由间接行为覆盖）。
+
+  **故意不进 `npm run check`**：那是一个要满足的数字，这是一个要问的问题；进了闸门就会
+  有人为了让数字变绿去写无意义的调用。
+
+  它的边界也写进了 README：只有 vm 抽出的 helpers 段落能测行覆盖，视图层的未覆盖代码
+  在这里**不会**出现——那部分仍靠浏览器探针的行为断言兜底。
+
 ## 0.11.29 — 覆盖率补测（2026-12-01）
 
 - **用覆盖率找从未被测试执行过的函数，补上 `cardText` / `cardTitle` / `prettyJson`。**

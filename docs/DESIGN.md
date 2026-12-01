@@ -11040,3 +11040,57 @@ window.__remount({ sessionKey });
 
 教训重复了 §13.84 那条：**"能优化"不等于"值得优化"**，而量化的成本必须算在同一个功能里，
 不能只在性能项上算。
+
+### 13.86 用覆盖率找测试盲区：补测 `cardText`（2026-12-01）
+
+前面几轮都在"找代码里的错"，这一轮换了个问法：**哪些代码根本没被任何测试执行过？**
+用 V8 coverage 跑 `smoke.test.cjs`，看 helpers 区域（`traceview-helpers.js` 是 vm 中执行的
+文件名）里每个函数的命中数。
+
+结果：**98 个函数里 94 个跑过（96%）**，没跑过的 4 个是 `cardText`、`cardTitle`、
+`prettyJson`、`nid`。前三个值得测，最后一个是 fold 内部的空 id 生成器（由间接行为覆盖）。
+
+#### `cardText` 是那 4 个里最该补的
+
+它是**唯一**把 197 KB 的 reasoning 挡在 DOM 外面的东西——那是真实会话里最大的单条消息
+（见 §13.84）。原来只有 AUDIT1 用源码正则验证了"命令卡片调用了 `cardText`"，也就是只证明
+**调用存在**，完全没证明**截断真的发生**。如果哪天有人把 `CARD_TEXT_MAX` 改成
+`Infinity`，368 条断言一条都不会红，而大会话会卡死在渲染上。
+
+新增 CLAMP1：
+
+- 20000 字符恰好不截；20001 截断且带省略号，前缀正确
+- `null` / 数字归一（`cardText(1234) === "1234"`）
+- `cardTitle` 的 300 上限（比卡片小得多，tooltip 太长不可读）
+- `prettyJson` 缩进正确，且对循环引用与 BigInt **永不抛**
+
+变异验证两条：去掉截断 → 红；去掉省略号 → 红。
+
+#### 一次自我纠正
+
+我第一版断言要求 `prettyJson` 对循环引用输出 `[Circular]`——**测出来是错的**。
+`prettyJson` 故意没有循环保护（那是 `safeJsonPreview` 的职责），它只用来展示工具 schema
+的 `parameters`。按真实契约改了断言。这和 §13.84 里"转换器错了四次"是同一类错误：
+**先把自己的假设当成规约写出来，再让测试替它背书**。
+
+#### 现在是一条可复现的命令
+
+调查完就该把调查方法固化，否则下一个人还要重写一次。`npm run coverage`
+（`scripts/coverage-check.mjs`）做这件事：设 `NODE_V8_COVERAGE` 跑一次 smoke，然后读
+dump 里 `traceview-helpers.js` 的每个函数的命中数。当前输出：
+
+```
+coverage-check: 97/98 helper functions executed (99%)
+  - nid
+```
+
+`nid` 是 fold 内部的空 id 生成器，由间接行为覆盖，不单独测。
+
+**故意不进 `npm run check`**：那是要满足的数字，这是要问的问题。进了闸门就会有人为了让
+它变绿而去写无意义的调用。
+
+#### 还剩下的空白
+
+视图层（`40-view.js`）**没有行覆盖率数据**：浏览器探针验的是 57 组具体行为，不是"每行
+都跑过"。要补这个需要 CDP 级别的 coverage 采集，`agent-browser` 做不到。这是**测量出来
+的不知道**——除它之外，helpers 层已无已知盲区。

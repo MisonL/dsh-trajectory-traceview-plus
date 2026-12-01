@@ -139,7 +139,7 @@ dsh-trajectory-traceview-plus/   # 仓库根（目录名 = npm 包名）
 从 npm 安装（推荐，**写死版本号**）：
 
 ```powershell
-dsh plugin --profile web add dsh-trajectory-traceview-plus@0.11.29
+dsh plugin --profile web add dsh-trajectory-traceview-plus@0.11.30
 ```
 
 > **为什么不用 `@latest`**：`dsh plugin` 底层是 pnpm，而 **pnpm 12 有供应链延迟保护**
@@ -160,10 +160,10 @@ dsh plugin --profile web add dsh-trajectory-traceview-plus@0.11.29
 从 GitHub 安装（**必须带 tag**）：
 
 ```powershell
-dsh plugin --profile web add "github:MisonL/dsh-trajectory-traceview-plus#v0.11.29"
+dsh plugin --profile web add "github:MisonL/dsh-trajectory-traceview-plus#v0.11.30"
 ```
 
-> **为什么必须带 `#v0.11.29`**：`github:` 规格不带 ref 时装的是**默认分支的 HEAD**，
+> **为什么必须带 `#v0.11.30`**：`github:` 规格不带 ref 时装的是**默认分支的 HEAD**，
 > 不是任何发布版本。而这个仓库在发版后还会继续提交（本轮 v0.11.0 之后就有 5 个
 > 文档/脚本提交），所以"不带 ref"装到的东西**明天可能是另一个样子**，而版本号
 > 仍写着 0.11.0。带 tag 才能让"装到的"和"发布过的"是同一份代码。
@@ -294,9 +294,18 @@ node scripts/browser-check.mjs --shots  # 另存截图，并另加 1 组 / 3 条
 活动部件比这项检查本身更值得担心，而一个 flaky 的浏览器任务会训练人忽略红灯。
 发布前在本地跑。
 
-其它脚本：`scripts/bench-fold.mjs` 量纯 fold 的耗时（流式路径的性能基线），
-`scripts/browser-harness.mjs` 生成上面那个独立 harness 页面
-（`test/browser/harness.html`），一般由 `browser-check` 自动调用。
+其它脚本：
+
+- `scripts/bench-fold.mjs` —— 量纯 fold 的耗时（流式路径的性能基线）。
+- **`npm run coverage`**(即 `scripts/coverage-check.mjs`)——回答一个问题：**smoke
+  测过的 helpers(the `traceview-helpers.js` vm)里哪些函数一次都没执行过**。用 V8
+  coverage dump，调查用、不进闸门(DESIGN §13.86)。
+  它在实战中抓过「没被任何断言执行过的 `cardText`,而当时全部测试都是绿的」——
+  因为 AUDIT1只验证了调用存在，没验证截断真的发生。
+  注意它的边界:只有 vm 抽出的 helpers这一段能测行覆盖;浏览器探针验的是行为、没有行覆盖,
+  所以视图层的未覆盖代码在这里**不会**出现——那部分仍靠 probe的行为断言兜底。
+- `scripts/browser-harness.mjs` —— 生成上面那个独立 harness 页面
+(`test/browser/harness.html`) ,一般由 `browser-check`自动调用。
 
 ## 12. 兼容性与数据契约
 
@@ -360,10 +369,10 @@ node scripts/browser-check.mjs           # 4.5 跑真正的浏览器探针（需
 npm run check                            # 5. 11 步门禁，全绿再往下（含凭证校验）
 git add -A; git commit -m "..."          # 6.
 git push origin main                     # 7.
-git tag -a v0.11.29 -m "..."              # 8.
-git push origin v0.11.29                  # 9.
+git tag -a v0.11.30 -m "..."              # 8.
+git push origin v0.11.30                  # 9.
 npm publish                              # 10. 触发 prepublishOnly → 再跑一遍 check
-gh release create v0.11.29 --notes-file … # 11. 徽章读的是 Release，不是 tag
+gh release create v0.11.30 --notes-file … # 11. 徽章读的是 Release，不是 tag
 
 node scripts/release-status.mjs          # 12. 四处对齐了吗？（tag / Release / npm 元数据 / tarball）
 ```
