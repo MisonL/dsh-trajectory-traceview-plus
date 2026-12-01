@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.11.26 — 字符串 turn 与压缩输出标注（2026-12-01）
+
+本轮跑了两路独立审查（纯函数等价性、React 生命周期），共 10 条候选。**逐条实测后 7 条不成立、2 条为真**。
+
+- **流式中的工具调用，`turn` 是数字字符串时被挂到 turn 0。**
+  `seqOf` 只接受数字与 BigInt（seq 可以是小数，turn 不行），所以 `turn: "7"` 落到
+  `?? 0`，在属主是 turn 7 的情况下生成了 `sx0-1`；等 assistant 节点带着 turn 7 到达时，
+  claim 键不同，**同一个调用又出现一次**。注释原本写的是"已用 seqOf 归一"——它根本没
+  接受字符串。新增 `turnNo`（接受整数形式的数字字符串），三值都验证过：
+  `7` / `"7"` → turn 7，`"abc"` / `null` → 兜底 0（不消失）。断言 TURNSTR1。
+
+- **压缩没有记录输出正文时，摘要被当成「压缩输出」显示。**
+  `blocksText(rawOutput) || blocksText(summary)` 把三种状态压成一个：真实空输出、
+  有摘要、什么都没记。渲染标题是「压缩输出」，于是**同一段文字出现两次**，其中一次的
+  标签声称是模型产出的。现在保留回退（那是手上最好的证据），但带上
+  `outputFromSummary`，文件名与屏幕都会标注「本次压缩没有记录输出正文，以下是摘要」。
+  断言 COMPOUT1。
+
+- **验证后判定不成立的 7 条**（记录在此，免得以后重新调查）：
+  - 「前置插入历史时选中项漂移」——`stationsSignature` 自愈 effect 正常，实测索引 4 → 6，
+    指向的仍是同一张卡。
+  - 「`prompt.system === ""` 时不该借用 systemPrompts」——契约原文是"empty when the
+    surface has no system prompt **or** the node lies outside the window"，空串本身
+    有歧义，借用是唯一合理做法。
+  - 「`promptChange` 无 `previous` 时被当成初次」——契约明确 `previous` 是
+    "absent for the initial header"。
+  - 「compaction 时间窗拒绝导致信息丢失」——`replacementSeq` 是权威声明，精确匹配优先于
+    时间推测，两种结局是设计意图。
+  - 「`stationHay` 缓存跨 fold 失效」——station 每次 fold 都是新对象，`hay` 不存活。
+  - 「播放头闪跳」「活跃会话反复回翻历史」——影响轻微，未构造出稳定复现，暂不计入。
+
 ## 0.11.25 — 死字段清理与快捷键核对（2026-12-01）
 
 - **删掉一处永远不命中的死字段：`n.provenance?.model`。**

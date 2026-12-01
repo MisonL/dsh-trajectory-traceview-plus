@@ -2371,6 +2371,7 @@
 					cr.outputText !== "" ? jsxs("div", { className: "dstv_dSection", children: [
 						jsxs("div", { className: "dstv_dSecHead", children: [
 							jsx("span", { children: `📤 ${t("detail.compactionOutput")}` }, "oHead"),
+							cr.outputFromSummary === true ? jsx("span", { className: "sub", children: t("detail.compactionOutputFromSummary") }, "oFrom") : null,
 							jsx("span", { className: "sub", children: `${fmtInt(cr.outputText.length)} ${t("detail.chars")}` }, "oLen"),
 							jsx("span", { className: "grow" }, "oGrow"),
 							jsx(CopyBtn, { text: cr.outputText, label: t("detail.copy"), okLabel: t("detail.copied"), failLabel: t("anchor.copyFailed") }, "oCopy")

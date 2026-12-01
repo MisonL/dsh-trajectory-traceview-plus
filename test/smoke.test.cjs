@@ -1662,6 +1662,66 @@ if (!liveStep.cells.some((c) => c.kind === "assistant" && c.text.includes("正�
 		if (!md.includes("REAL_RESULT")) throw new Error("EXPORT1 the tool result was swallowed by an unescaped fence");
 	}
 
+	// ── TURNSTR1: a numeric STRING turn must not file the in-flight call under turn 0.
+	// `seqOf` accepts only numbers and BigInt (a seq may be fractional, a turn may not),
+	// so `turn: "7"` fell through `?? 0` and produced station `sx0-1` beside `u1`; the same
+	// call then appeared AGAIN once the assistant node arrived with turn 7, because the
+	// claim key differed. Hosts emit the same ordinal as a number or a decimal string.
+	{
+		const tTree = (turnVal, withAssistant) => deriveTraceTree({
+			eventNodes: [
+				{ kind: "user", seq: 1, time: 1000, turn: 7, content: [{ type: "text", text: "q" }] },
+				...(withAssistant ? [{ kind: "assistant", seq: 20, time: 3000, turn: 7, step: 1, messageId: "m1", blocks: [{ kind: "tool-call", callId: "c1", name: "bash", argsRaw: "{}" }] }] : [])
+			],
+			requests: [], callSchemas: new Map(),
+			runningCalls: [{ callId: "c1", name: "bash", argsRaw: "{}", turn: turnVal, step: 1, startedAt: 1500 }],
+			partial: null
+		}, t);
+		for (const v of [7, "7"]) {
+			const tree = tTree(v, false);
+			const st = tree.stations.find((x) => x.kind === "step");
+			if (st === void 0) throw new Error("TURNSTR1 turn " + JSON.stringify(v) + " produced no in-flight step station");
+			if (st.turn !== 7) throw new Error("TURNSTR1 turn " + JSON.stringify(v) + " was filed under turn " + String(st.turn) + " (expected 7)");
+		}
+		// An unusable ordinal still falls back to 0 rather than vanishing.
+		for (const v of ["abc", null, void 0]) {
+			const tree = tTree(v, false);
+			const st = tree.stations.find((x) => x.kind === "step");
+			if (st === void 0) throw new Error("TURNSTR1 unusable turn " + JSON.stringify(v) + " dropped the in-flight station entirely");
+			if (st.turn !== 0) throw new Error("TURNSTR1 unusable turn " + JSON.stringify(v) + " should fall back to 0, got " + String(st.turn));
+		}
+		// Once the assistant node arrives, the SAME call must not show up a second time.
+		const claimed = tTree("7", true);
+		const toolStations = claimed.stations.filter((x) => x.kind === "step");
+		if (toolStations.length !== 1) throw new Error("TURNSTR1 the same in-flight call appeared in " + String(toolStations.length) + " step stations instead of 1");
+	}
+
+	// ── COMPOUT1: a compaction whose request recorded NO output body must not present the
+	// SUMMARY as "compaction output" without saying so. `||` merged a real empty output, a
+	// recorded summary, and "nothing recorded"; the section is titled 压缩输出, so the same
+	// text was printed twice under a label claiming the model produced it.
+	{
+		const compTree = (rawOutput) => deriveTraceTree({
+			eventNodes: [
+				{ kind: "user", seq: 1, time: 1000, turn: 1, content: [{ type: "text", text: "q" }] },
+				{ kind: "compaction", seq: 50, time: 5000, turn: 1, summary: "摘要正文" }
+			],
+			requests: [{ purpose: "compaction", startSeq: 40, replacementSeq: 50, startedAt: 4800, completedAt: 5000, status: "complete", rawOutput, summary: [{ type: "text", text: "摘要正文" }] }],
+			callSchemas: new Map(), runningCalls: [], partial: null
+		}, t);
+		const borrowed = compTree([]);
+		const cb = borrowed.stations.find((x) => x.kind === "compaction");
+		if (cb === void 0 || cb.crequest === null) throw new Error("COMPOUT1 the compaction fixture produced no request");
+		if (cb.crequest.outputFromSummary !== true) throw new Error("COMPOUT1 an empty rawOutput borrowing the summary was not flagged");
+		const lineBorrowed = buildTraceMarkdown(borrowed, t).split("\n").find((l) => l.includes("<summary>")) || "";
+		if (lineBorrowed.indexOf("detail.compactionOutputFromSummary") < 0) throw new Error("COMPOUT1 the export does not disclose that the output came from the summary: " + JSON.stringify(lineBorrowed));
+		const own = compTree([{ type: "text", text: "真实输出" }]);
+		const co = own.stations.find((x) => x.kind === "compaction");
+		if (co.crequest.outputFromSummary !== false) throw new Error("COMPOUT1 a real output was wrongly flagged as coming from the summary");
+		const lineOwn = buildTraceMarkdown(own, t).split("\n").find((l) => l.includes("<summary>")) || "";
+		if (lineOwn.indexOf("detail.compactionOutputFromSummary") >= 0) throw new Error("COMPOUT1 a real output carries the borrowed-summary note");
+	}
+
 	// ── SYSPROMPT1: the `systemPrompts` fallback — the only branch of the fold that had
 	// NO test at all. `systemFrom` exists for one situation: the request header fell out of
 	// the loaded window, so the request itself carries no system prompt, and the snapshot
